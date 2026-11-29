@@ -248,6 +248,30 @@ export function appendLocalPlayHistory(entry: PlayHistoryEntry): PlayHistoryEntr
   return next;
 }
 
+export interface PresenceUpdate {
+  playing: boolean;
+  title?: string;
+  artist?: string;
+  offline?: boolean;
+}
+
+/** Tells the server this user has the app open and what (if anything) is playing. Best-effort. */
+export function sendPresence(update: PresenceUpdate): void {
+  if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+  const token = getStoredToken();
+  const headers: Record<string, string> = {'Content-Type': 'application/json'};
+  if (token) headers.Authorization = `Bearer ${token}`;
+  void fetch('/api/auth/presence', {
+    method: 'POST',
+    headers,
+    credentials: 'include',
+    body: JSON.stringify(update),
+    keepalive: true,
+  }).catch(() => {
+    // Presence is a nicety; ignore network errors
+  });
+}
+
 export function recordPlaybackHistory(entry: PlayHistoryEntry): void {
   if (!entry.title.trim() && !entry.artist.trim()) return;
   if (typeof navigator !== 'undefined' && !navigator.onLine) return;

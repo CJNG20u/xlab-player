@@ -6,6 +6,17 @@ export interface User {
   /** When false, a listener only sees songs in public/own playlists plus ones they liked or added. */
   full_library?: boolean;
   created_at: string;
+  /** Epoch ms of the last password sign-in (admin Users list only). */
+  last_login_at?: number | null;
+  /** Epoch ms of the last time the user had the app open (admin Users list only). */
+  last_seen_at?: number | null;
+  presence?: {
+    online: boolean;
+    playing: boolean;
+    title: string;
+    artist: string;
+    lastSeenAt: number | null;
+  };
 }
 
 export type TrackId = number | string;

@@ -56,6 +56,7 @@ import {
   setBackgroundWarmupEnabled,
   subscribeBackgroundWarmup,
 } from '../lib/trackWarmup';
+import {UserPresenceLine} from '../components/UserPresenceLine';
 import type {AppSettings, MountHealth, ScanProgress, SystemStatus, User} from '../types';
 import {
   clearAllOfflineMusic,
@@ -255,6 +256,17 @@ export const SettingsPage: React.FC = () => {
   const [resilienceFeedback, setResilienceFeedback] = useState<string | null>(null);
   const [updatingYtdlp, setUpdatingYtdlp] = useState(false);
   const [ytdlpUpdateLog, setYtdlpUpdateLog] = useState<string | null>(null);
+
+  // Keep the online / now-playing status fresh while the admin has this page open.
+  useEffect(() => {
+    if (!isAdmin) return;
+    const timer = window.setInterval(() => {
+      apiFetch<{users: User[]}>('/api/admin/users')
+        .then((res) => setUsers(res.users || []))
+        .catch(() => {});
+    }, 15_000);
+    return () => window.clearInterval(timer);
+  }, [isAdmin]);
 
   const loadAdminData = useCallback(async () => {
     if (!isAdmin) {
@@ -1462,6 +1474,7 @@ export const SettingsPage: React.FC = () => {
                       {u.id === user?.id && (
                         <span className="ml-2 text-xs text-[var(--text-muted)]">(you)</span>
                       )}
+                      <UserPresenceLine u={u} isSelf={u.id === user?.id} />
                     </td>
                     <td className="py-3 pr-4">
                       <span

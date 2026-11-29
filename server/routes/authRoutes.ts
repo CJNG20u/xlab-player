@@ -10,6 +10,7 @@ import {
   verifyPassword,
 } from '../auth.ts';
 import {db} from '../db.ts';
+import {HEARTBEAT_HINT_MS, clearPresence, recordPresence} from '../presence.ts';
 
 export const authRouter = Router();
 
@@ -57,6 +58,12 @@ authRouter.post('/setup', (req, res) => {
     created_at: new Date().toISOString(),
   };
 
+  db.prepare('UPDATE users SET last_login_at = ?, last_seen_at = ? WHERE id = ?').run(
+    Date.now(),
+    Date.now(),
+    user.id
+  );
+
   const token = signToken(user.id);
   setAuthCookie(res, token);
   res.status(201).json({user, token});
@@ -101,14 +108,44 @@ authRouter.post('/login', (req, res) => {
     created_at: row.created_at,
   };
 
+  db.prepare('UPDATE users SET last_login_at = ?, last_seen_at = ? WHERE id = ?').run(
+    Date.now(),
+    Date.now(),
+    row.id
+  );
+
   const token = signToken(user.id);
   setAuthCookie(res, token);
   res.json({user, token});
 });
 
-authRouter.post('/logout', (_req, res) => {
+authRouter.post('/logout', (req, res) => {
+  const current = resolveUserFromRequest(req);
+  if (current) clearPresence(current.id);
   clearAuthCookie(res);
   res.json({ok: true});
+});
+
+// Heartbeat from an open player: what (if anything) is playing. Shown to admins in Settings → Users.
+const lastSeenWrites = new Map<number, number>();
+authRouter.post('/presence', requireAuth, (req: AuthRequest, res) => {
+  const userId = req.user!.id;
+  if (req.body?.offline === true) {
+    clearPresence(userId);
+  } else {
+    recordPresence(userId, {
+      playing: req.body?.playing,
+      title: req.body?.title,
+      artist: req.body?.artist,
+    });
+    // Persist "last active" at most every 5 minutes so heartbeats do not write to disk constantly.
+    const now = Date.now();
+    if (now - (lastSeenWrites.get(userId) ?? 0) > 5 * 60_000) {
+      lastSeenWrites.set(userId, now);
+      db.prepare('UPDATE users SET last_seen_at = ? WHERE id = ?').run(now, userId);
+    }
+  }
+  res.json({ok: true, intervalMs: HEARTBEAT_HINT_MS});
 });
 
 authRouter.get('/me', requireAuth, (req: AuthRequest, res) => {

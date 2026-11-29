@@ -12,6 +12,7 @@ import {
   testCookiesFile,
   updateYtdlpBinary,
 } from '../downloader.ts';
+import {getPresence} from '../presence.ts';
 import {getScanState, runLibraryScan, scanEvents, type ScanProgress} from '../scanner.ts';
 
 export const adminRouter = Router();
@@ -303,7 +304,7 @@ adminRouter.get('/yt-debug-compare/:videoId', requireAdmin, async (req, res) => 
 // User management
 adminRouter.get('/users', requireAdmin, (_req, res) => {
   const rows = db
-    .prepare('SELECT id, username, role, can_download, full_library, created_at FROM users ORDER BY id ASC')
+    .prepare('SELECT id, username, role, can_download, full_library, created_at, last_login_at, last_seen_at FROM users ORDER BY id ASC')
     .all() as Array<{
     id: number;
     username: string;
@@ -311,10 +312,13 @@ adminRouter.get('/users', requireAdmin, (_req, res) => {
     can_download: number;
     full_library: number;
     created_at: string;
+    last_login_at: number | null;
+    last_seen_at: number | null;
   }>;
   res.json({
     users: rows.map((u) => ({
       ...u,
+      presence: getPresence(u.id),
       can_download: Boolean(u.can_download) || u.role === 'admin',
       full_library: Boolean(u.full_library) || u.role === 'admin',
     })),

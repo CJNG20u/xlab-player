@@ -21,6 +21,7 @@ import {
   prefetchVideoIds,
   prefetchYouTubeStreams,
   recordPlaybackHistory,
+  sendPresence,
 } from '../lib/api';
 import {
   getListeningLearningEnabled,
@@ -572,6 +573,24 @@ export const PlayerProvider: React.FC<{children: React.ReactNode}> = ({children}
   const {user} = useAuth();
   const userIdRef = useRef<number | null>(user?.id ?? null);
   userIdRef.current = user?.id ?? null;
+
+  // Presence heartbeat so an admin can see who is online and what they are playing.
+  const presenceTitle = currentTrack?.title ?? '';
+  const presenceArtist = currentTrack?.artist ?? '';
+  useEffect(() => {
+    if (!user) return;
+    const beat = () =>
+      sendPresence({playing: isPlaying, title: presenceTitle, artist: presenceArtist});
+    beat();
+    const timer = window.setInterval(beat, 30_000);
+    return () => window.clearInterval(timer);
+  }, [user, isPlaying, presenceTitle, presenceArtist]);
+  useEffect(() => {
+    if (!user) return;
+    const onPageHide = () => sendPresence({playing: false, offline: true});
+    window.addEventListener('pagehide', onPageHide);
+    return () => window.removeEventListener('pagehide', onPageHide);
+  }, [user]);
   const listeningLearningRef = useRef<ListeningLearning | null>(null);
   if (!listeningLearningRef.current) {
     listeningLearningRef.current = new ListeningLearning((event, payload) => {

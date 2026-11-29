@@ -283,6 +283,10 @@ Everything else disappears for them: the song list, search, albums and artists, 
 - Listeners only see their own download jobs; admins see all of them.
 - Cover image URLs are not login-protected (they are unguessable file names), so a hidden song's cover is not listed anywhere but could be loaded by someone who already knows its file name.
 
+### Who is online
+
+In **Settings → Users** (admins only) each user shows a small status: **Online · playing Artist – Song**, **Online**, or **Offline · last active 2 h ago**, plus their **last sign-in** date. Each open player sends a small heartbeat every 30 seconds while the app is open; a user counts as online for about a minute after the last one. Last sign-in is recorded from the next time someone signs in with their password, so it shows "not recorded yet" until then.
+
 ### Updating `xlabplayer`
 
 **Docker Compose:**

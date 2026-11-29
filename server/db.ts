@@ -333,6 +333,15 @@ db.exec(`
       AND user_id IN (SELECT id FROM users) AND track_id IN (SELECT id FROM tracks);
 `);
 
+// Sign-in / activity timestamps shown to admins in Settings → Users (epoch milliseconds).
+{
+  const cols = new Set(
+    (db.prepare('PRAGMA table_info(users)').all() as Array<{name: string}>).map((c) => c.name)
+  );
+  if (!cols.has('last_login_at')) db.exec('ALTER TABLE users ADD COLUMN last_login_at INTEGER');
+  if (!cols.has('last_seen_at')) db.exec('ALTER TABLE users ADD COLUMN last_seen_at INTEGER');
+}
+
 // Playlists can be shared with specific users (in addition to private/public).
 db.exec(`
   CREATE TABLE IF NOT EXISTS playlist_shares (
