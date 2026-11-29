@@ -55,6 +55,8 @@ Background & Lock-Screen Playback: Persistent HTML5 audio engine integrated with
 
 Multi-User Roles & cookies.txt Support: Separate admin and listener roles, per-user download permissions, direct local audio uploads, and Netscape-format cookies.txt management for resilient YouTube downloads and streams.
 
+Subsonic API: Browse and play your library from Symfonium, Home Assistant, HTPC apps and other Subsonic-compatible clients using a per-user app password.
+
 Private Playlists & Per-User Library Access: Playlists are private by default and can be made public, shared with specific listeners, or duplicated into your own private copy. Each listener can be limited to only the songs in public or shared playlists plus their own likes and downloads (see **Playlist privacy** below).
 
 Zero-Cloud Architecture: Runs completely locally in Docker with persistent /music volume mapping and zero external AI or third-party cloud API dependencies.
@@ -286,6 +288,21 @@ Everything else disappears for them: the song list, search, albums and artists, 
 ### Who is online
 
 In **Settings → Users** (admins only) each user shows a small status: **Online · playing Artist – Song**, **Online**, or **Offline · last active 2 h ago**, plus their **last sign-in** date. Each open player sends a small heartbeat every 30 seconds while the app is open; a user counts as online for about a minute after the last one. Last sign-in is recorded from the next time someone signs in with their password, so it shows "not recorded yet" until then.
+
+### Subsonic API (Symfonium, Home Assistant, HTPC apps)
+
+xlabplayer speaks the Subsonic / OpenSubsonic API at `/rest`, so any Subsonic-compatible app can browse and play your library: Symfonium, Ultrasonic, DSub, Feishin, Navidrome-style clients, Home Assistant integrations and HTPC front ends.
+
+1. Open **Settings → Subsonic API** and click **Create app password**. It is shown once.
+2. In your app, add a Subsonic / OpenSubsonic server with the **Server** address shown there, your **username** and the **app password**.
+
+What you get: artists, albums, songs, search, covers, streaming, your playlists (create, rename, add and remove songs, delete), starred songs (the app's "liked" songs) and play history (scrobbles).
+
+- **Same rules as the web app.** Users only see the songs and playlists they are allowed to see (see *Limiting what a listener can browse*). Downloads in apps need the user's download permission.
+- **Separate app password.** Subsonic's login scheme needs the password in readable form on the server, so it never uses your normal password. The app password only works for `/rest`, never for the web app or admin pages, and is stored encrypted. **Create new app password** signs out every app using the old one; **Turn off** disables Subsonic for that user. Repeated wrong logins are temporarily blocked.
+- **Library songs only.** Playlists and browsing cover songs in your music library; songs that are only streamed from YouTube are not part of it.
+- **No transcoding.** Songs are streamed as stored.
+- **Reaching it from outside your home.** Most Subsonic apps cannot present a client certificate. If your domain is behind mTLS, use the local address on your home network, or exclude `/rest` from the mTLS rule at your proxy (the app password and login throttling still apply).
 
 ### Updating `xlabplayer`
 

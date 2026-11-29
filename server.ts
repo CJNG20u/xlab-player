@@ -45,6 +45,7 @@ import {
 } from './server/downloader.ts';
 import {adminRouter} from './server/routes/adminRoutes.ts';
 import {authRouter} from './server/routes/authRoutes.ts';
+import {subsonicRouter} from './server/routes/subsonicRoutes.ts';
 import {deviceRouter} from './server/routes/deviceRoutes.ts';
 import {discoverRouter, downloadRouter} from './server/routes/downloadRoutes.ts';
 import {libraryRouter} from './server/routes/libraryRoutes.ts';
@@ -153,6 +154,9 @@ async function startServer() {
   });
 
   // API routes
+  // Subsonic-compatible API for third-party clients (Symfonium, Home Assistant, ...).
+  app.use('/rest', subsonicRouter);
+
   app.use('/api/auth', authRouter);
   app.use('/api', libraryRouter);
   app.use('/api', discoverRouter);

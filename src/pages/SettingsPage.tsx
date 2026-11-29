@@ -56,6 +56,7 @@ import {
   setBackgroundWarmupEnabled,
   subscribeBackgroundWarmup,
 } from '../lib/trackWarmup';
+import {SubsonicAccessCard} from '../components/SubsonicAccessCard';
 import {UserPresenceLine} from '../components/UserPresenceLine';
 import type {AppSettings, MountHealth, ScanProgress, SystemStatus, User} from '../types';
 import {
@@ -1231,6 +1232,8 @@ export const SettingsPage: React.FC = () => {
               {pwSaving ? 'Updating...' : 'Update Password'}
             </button>
           </form>
+
+          <SubsonicAccessCard />
 
           {/* PWA Install Status Indicator */}
           <div className="rounded-lg bg-[var(--bg-primary)] border border-[var(--border-subtle)] p-5 flex flex-col justify-between space-y-4">

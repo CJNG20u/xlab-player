@@ -9,7 +9,8 @@ import {
   signToken,
   verifyPassword,
 } from '../auth.ts';
-import {db} from '../db.ts';
+import {db, getJwtSecret} from '../db.ts';
+import {encryptSecret, generateAppPassword} from '../subsonic/credentials.ts';
 import {HEARTBEAT_HINT_MS, clearPresence, recordPresence} from '../presence.ts';
 
 export const authRouter = Router();
@@ -124,6 +125,29 @@ authRouter.post('/logout', (req, res) => {
   if (current) clearPresence(current.id);
   clearAuthCookie(res);
   res.json({ok: true});
+});
+
+// Subsonic API access: a separate app password that only works at /rest (never for the web app).
+authRouter.get('/subsonic', requireAuth, (req: AuthRequest, res) => {
+  const row = db.prepare('SELECT subsonic_secret FROM users WHERE id = ?').get(req.user!.id) as
+    | {subsonic_secret: string | null}
+    | undefined;
+  res.json({enabled: Boolean(row?.subsonic_secret), username: req.user!.username});
+});
+
+authRouter.post('/subsonic/password', requireAuth, (req: AuthRequest, res) => {
+  const password = generateAppPassword();
+  db.prepare('UPDATE users SET subsonic_secret = ? WHERE id = ?').run(
+    encryptSecret(password, getJwtSecret()),
+    req.user!.id
+  );
+  // Shown once. Generating a new one signs every Subsonic app out.
+  res.json({enabled: true, username: req.user!.username, password});
+});
+
+authRouter.delete('/subsonic', requireAuth, (req: AuthRequest, res) => {
+  db.prepare('UPDATE users SET subsonic_secret = NULL WHERE id = ?').run(req.user!.id);
+  res.json({enabled: false});
 });
 
 // Heartbeat from an open player: what (if anything) is playing. Shown to admins in Settings → Users.

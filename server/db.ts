@@ -340,6 +340,8 @@ db.exec(`
   );
   if (!cols.has('last_login_at')) db.exec('ALTER TABLE users ADD COLUMN last_login_at INTEGER');
   if (!cols.has('last_seen_at')) db.exec('ALTER TABLE users ADD COLUMN last_seen_at INTEGER');
+  // Encrypted per-user app password for the Subsonic API (see server/subsonic/credentials.ts).
+  if (!cols.has('subsonic_secret')) db.exec('ALTER TABLE users ADD COLUMN subsonic_secret TEXT');
 }
 
 // Playlists can be shared with specific users (in addition to private/public).

@@ -137,7 +137,7 @@ libraryRouter.head('/tracks/:trackId/cover', (req, res) => {
 });
 
 // HTTP 206 Partial Content byte-range streaming resolved dynamically against active music_dir
-async function handleStreamRequest(
+export async function handleStreamRequest(
   req: AuthRequest,
   res: Response,
   isHead: boolean
