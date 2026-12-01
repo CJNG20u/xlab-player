@@ -18,6 +18,8 @@ import {
   Pencil,
   Play,
   Plus,
+  Repeat,
+  Repeat1,
   Search,
   Settings,
   Shuffle,
@@ -179,6 +181,8 @@ export const PlaylistsLibraryPage: React.FC = () => {
     queue,
     shuffle,
     toggleShuffle,
+    repeat,
+    cycleRepeat,
     playTrack,
     nextTrack,
     prevTrack,
@@ -1131,6 +1135,15 @@ export const PlaylistsLibraryPage: React.FC = () => {
     playTrack(randomTrack, filteredTracks);
   }, [filteredTracks, playTrack, shuffle, toggleShuffle]);
 
+  // Playlist page: Shuffle starts a shuffled play of this playlist, and turns shuffle off when pressed again.
+  const handlePlaylistShuffle = useCallback(() => {
+    if (shuffle) {
+      toggleShuffle();
+      return;
+    }
+    handleShufflePlay();
+  }, [shuffle, toggleShuffle, handleShufflePlay]);
+
   const activeHomeTitle = albumFilter || artistFilter || HOME_VIEW_META[activeHomeTab].title;
   const mobileBackTarget =
     (location.state as {from?: string} | null)?.from === '/library/artists'
@@ -1342,6 +1355,47 @@ export const PlaylistsLibraryPage: React.FC = () => {
                     aria-label="Play playlist"
                   >
                     <Play className="w-5 h-5 fill-current ml-0.5" />
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={filteredTracks.length === 0}
+                    onClick={handlePlaylistShuffle}
+                    aria-pressed={shuffle}
+                    aria-label={shuffle ? 'Shuffle on, tap to turn off' : 'Shuffle play'}
+                    title={shuffle ? 'Shuffle on' : 'Shuffle play'}
+                    className={`relative flex h-10 w-10 items-center justify-center rounded-full border transition-colors disabled:opacity-40 ${
+                      shuffle
+                        ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]'
+                        : 'border-[var(--border-strong)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]'
+                    }`}
+                  >
+                    <Shuffle className="w-[18px] h-[18px]" />
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={cycleRepeat}
+                    aria-pressed={repeat !== 'off'}
+                    aria-label={
+                      repeat === 'off'
+                        ? 'Loop off, tap to loop all'
+                        : repeat === 'all'
+                          ? 'Looping all, tap to loop one track'
+                          : 'Looping one track, tap to turn off'
+                    }
+                    title={repeat === 'off' ? 'Loop' : repeat === 'all' ? 'Loop all' : 'Loop one track'}
+                    className={`relative flex h-10 w-10 items-center justify-center rounded-full border transition-colors ${
+                      repeat !== 'off'
+                        ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]'
+                        : 'border-[var(--border-strong)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]'
+                    }`}
+                  >
+                    {repeat === 'one' ? (
+                      <Repeat1 className="w-[18px] h-[18px]" />
+                    ) : (
+                      <Repeat className="w-[18px] h-[18px]" />
+                    )}
                   </button>
 
                   {activePlaylistServerJob?.state === 'running' && !offline && (
