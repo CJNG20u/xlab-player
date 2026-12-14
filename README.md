@@ -4,11 +4,11 @@
   <img src="public/icon.svg" width="128" alt="xlabplayer logo">
 </p>
 
-<p align="center"><b>Your music, your server, plus YouTube.</b></p>
+<p align="center"><b>Your music, your server, your way.</b></p>
 
 <p align="center"><a href="#install">Install</a> · <a href="#features">Features</a> · <a href="#why-xlabplayer">Why xlabplayer</a> · <a href="#updating-xlabplayer">Updating</a></p>
 
-xlabplayer is a music player you run at home. Point it at your own library, search and stream from YouTube, and save songs you want to keep. Open it on your iPhone, Android or PC and install it like an app. No subscription, and your library stays on your own server.
+xlabplayer is a music player you run at home. Point it at your own library, search and stream from supported online sources, and save audio you are authorized to download. Open it on your iPhone, Android or PC and install it like an app. No subscription, and your library stays on your own server.
 
 
 [![Docker image](https://github.com/CJNG20u/xlab-player/actions/workflows/docker-publish.yml/badge.svg)](https://github.com/CJNG20u/xlab-player/pkgs/container/xlab-player)
@@ -26,16 +26,16 @@ Self-hosted Spotify-style music player and PWA for your NAS, with built-in yt-dl
 ## Why xlabplayer?
 
 - **Your music, your server.** Runs in Docker on your own hardware. No subscriptions, no accounts with a third party, no cloud.
-- **Everything in one player.** Your NAS library and YouTube streaming share one queue.
+- **Everything in one player.** Your NAS library and supported online streams share one queue.
 - **Works on every device.** Installable PWA for iPhone, Android and PC, with lock-screen controls.
-- **Free to use and download.** Stream online and save songs to your own library.
+- **Free to use and download.** Stream authorized online content and save permitted downloads to your own library.
 - **Made for your setup.** Lyrics, offline playback, playlists and multi-user roles.
 
 ## Features
 Local & NAS Audio Streaming: Streams .m4a, .opus, .flac, .mp3, .ogg, and .wav directly from your local drive or mounted NFS/SMB share with HTTP 206 byte-range seeking and instant library indexing.
 
-On-Demand YouTube & YouTube Music Streaming: Search tracks 
-Unified Local & Online Queue: Seamlessly mix local NAS/drive tracks and live YouTube streams inside the same playback queue with Next/Previous skipping and continuous playback.
+On-Demand Online Audio Streaming: Search tracks from supported sources. 
+Unified Local & Online Queue: Seamlessly mix local NAS/drive tracks and online audio streams inside the same playback queue with Next/Previous skipping and continuous playback.
 
 Gesture-Driven Now Playing & Multi-Theme UI: Switch between custom Spotify and Apple Music visual themes, extract CORS-safe dominant album colors via /api/yt-thumb/:videoId, and skip tracks effortlessly with album-art swipe gestures.
 
@@ -53,7 +53,7 @@ Offline PWA Caching (iOS & Android): Save individual tracks or entire playlists 
 
 Background & Lock-Screen Playback: Persistent HTML5 audio engine integrated with the Media Session API (navigator.mediaSession) for uninterrupted lock-screen playback and hardware controls on iOS and Android.
 
-Multi-User Roles & cookies.txt Support: Separate admin and listener roles, per-user download permissions, direct local audio uploads, and Netscape-format cookies.txt management for resilient YouTube downloads and streams.
+Multi-User Roles & cookies.txt Support: Separate admin and listener roles, per-user download permissions, direct local audio uploads, and Netscape-format cookies.txt management for authenticated access to supported online sources.
 
 Subsonic API: Browse and play your library from Symfonium, Home Assistant, HTPC apps and other Subsonic-compatible clients using a per-user app password.
 
@@ -154,7 +154,7 @@ sudo apt-get install -y curl ca-certificates git build-essential python3 ffmpeg
 curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash -
 sudo apt-get install -y nodejs
 
-# Pinned official yt-dlp binary (recommended version to avoid YouTube ad-gate slow starts)
+# Pinned official yt-dlp binary (recommended version for playback compatibility)
 sudo curl -fsSL https://github.com/yt-dlp/yt-dlp/releases/download/2026.08.19/yt-dlp -o /usr/local/bin/yt-dlp
 sudo chmod a+rx /usr/local/bin/yt-dlp
 printf '%s\n' '--js-runtimes node' '--no-update' | sudo tee /etc/yt-dlp.conf > /dev/null
@@ -257,7 +257,7 @@ sudo systemctl status xlabplayer
 
 1. Open `http://<your-server-ip>:3000` in your browser. On first boot with an empty database, `xlabplayer` displays the initial setup screen to create your **Admin** account.
 2. Navigate to **Settings** to verify your **Music Directory** (defaults to `/music` in Docker or `MUSIC_DIR` from `.env`), inspect mount health/permissions, and run **Scan Library** to index tracks and `.m3u`/`.m3u8` playlists.
-3. *(Optional)* In **Settings**, create additional **Listener** accounts, toggle per-user download permissions, or upload a Netscape-format `cookies.txt` file for age-restricted or rate-limited YouTube downloads.
+3. *(Optional)* In **Settings**, create additional **Listener** accounts, toggle per-user download permissions, or upload a Netscape-format `cookies.txt` file for authorized authenticated access to supported sources.
 
 ### Playlist privacy
 
@@ -300,7 +300,7 @@ What you get: artists, albums, songs, search, covers, streaming, your playlists 
 
 - **Same rules as the web app.** Users only see the songs and playlists they are allowed to see (see *Limiting what a listener can browse*). Downloads in apps need the user's download permission.
 - **Separate app password.** Subsonic's login scheme needs the password in readable form on the server, so it never uses your normal password. The app password only works for `/rest`, never for the web app or admin pages, and is stored encrypted. **Create new app password** signs out every app using the old one; **Turn off** disables Subsonic for that user. Repeated wrong logins are temporarily blocked.
-- **Library songs only.** Playlists and browsing cover songs in your music library; songs that are only streamed from YouTube are not part of it.
+- **Library songs only.** Playlists and browsing cover songs in your music library; songs that are only streamed from online sources are not part of it.
 - **No transcoding.** Songs are streamed as stored.
 - **Reaching it from outside your home.** Most Subsonic apps cannot present a client certificate. If your domain is behind mTLS, use the local address on your home network, or exclude `/rest` from the mTLS rule at your proxy (the app password and login throttling still apply).
 
@@ -324,9 +324,9 @@ sudo systemctl restart xlabplayer
 
 ### `yt-dlp` Version Pin & Testing Newer Versions
 
-Docker builds pin `yt-dlp` to **`2026.08.19`** (with `--no-update` in `/etc/yt-dlp.conf`) because newer releases can reintroduce slow playback starts triggered by YouTube's ad gate.
+Docker builds pin `yt-dlp` to **`2026.08.19`** (with `--no-update` in `/etc/yt-dlp.conf`) because newer releases can reintroduce slow playback starts associated with upstream playback changes.
 
-If YouTube extractor changes break playback or you want to test a newer release:
+If upstream extractor changes break playback or you want to test a newer release:
 
 - **Override via `.env` and rebuild (Docker Compose):**
   Set `YTDLP_VERSION=<release-tag>` (for example `YTDLP_VERSION=2026.09.01`) in `.env`, then run:
@@ -355,8 +355,12 @@ If YouTube extractor changes break playback or you want to test a newer release:
 
 Audio quality optimizations run automatically with no settings or environment flags required:
 
-- **Better YouTube source matching:** Catalog/metadata matches evaluate `ytsearch8:<title> <artist>` flat results using normalized title similarity, channel-only artist comparison, duration proximity, whole-word wrong-version penalties (live, cover, karaoke, remix, slowed/reverb, etc. in both directions), and official/`- Topic`/VEVO source preference. Only matches scoring `>= 0.40` are saved in the 14-day `track_video_map` cache.
+- **Better online source matching:** Catalog/metadata matches evaluate `ytsearch8:<title> <artist>` flat results using normalized title similarity, channel-only artist comparison, duration proximity, whole-word wrong-version penalties (live, cover, karaoke, remix, slowed/reverb, etc. in both directions), and official/`- Topic`/VEVO source preference. Only matches scoring `>= 0.40` are saved in the 14-day `track_video_map` cache.
 - **Background audio QC & auto-rejection:** After a cached stream finishes filling, a single low-priority background `ffmpeg` EBU R128 pass measures integrated loudness (LUFS), true peak, duration, and momentary loudness once per video (skipping while the resolver queue is busy). Artist+title matches that are nearly silent, have a sustained `>= 12 dB` level drop covering `>= 25%` (`>= 20s`), or diverge from the requested duration by more than `max(15s, 8%)` are automatically evicted and recorded in `track_video_rejects` (capped at 2 rejections per track) so the next best candidate is selected on subsequent plays. Admins can inspect aggregate stats at `GET /api/yt-stream/qc-summary`.
 - **Track-start loudness normalization:** At the start of each track, the player queries `GET /api/yt-stream/loudness` (cached in memory) and attenuates louder-than-`-14 LUFS` tracks via `audio.volume = userVolume * min(1, 10^((-14 - lufs) / 20))` with a smooth 150 ms ramp, without boosting quiet tracks or altering the stored/remote user volume.
-- **Native-codec library downloads:** Songs and YouTube playlists downloaded to the library use `bestaudio[ext=m4a]/bestaudio[ext=webm]/bestaudio/worst[acodec!=none]` with no bitrate cap and no re-encoding; video fallbacks are remuxed to audio-only via stream copy (`-vn -c:a copy`). Streaming format selection is unchanged.
+- **Native-codec library downloads:** Authorized songs and online playlists downloaded to the library use `bestaudio[ext=m4a]/bestaudio[ext=webm]/bestaudio/worst[acodec!=none]` with no bitrate cap and no re-encoding; video fallbacks are remuxed to audio-only via stream copy (`-vn -c:a copy`). Streaming format selection is unchanged.
 
+
+## Responsible Use & Third-Party Services
+
+xlabplayer is an independent, self-hosted media player and is not affiliated with or endorsed by any third-party streaming service. It does not grant rights to third-party content. Use online playback, caching and downloads only where authorized by the rights holder, applicable law and the relevant service terms. Third-party dependencies, including yt-dlp and FFmpeg, retain their respective licenses and attribution.
