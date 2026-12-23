@@ -376,3 +376,43 @@ export async function browseStations(input: BrowseInput): Promise<BrowseResult> 
     country,
   };
 }
+
+// ---------------------------------------------------------------------------
+// Place search, for listeners whose device does not share its location
+// ---------------------------------------------------------------------------
+
+export interface RadioPlace {
+  label: string;
+  lat: number;
+  lon: number;
+}
+
+/** Open-Meteo place search: city names and postal codes, no key. Home country results come first. */
+export function parsePlaces(body: unknown, homeCountry: string): RadioPlace[] {
+  const results = (body as {results?: unknown})?.results;
+  if (!Array.isArray(results)) return [];
+  const seen = new Set<string>();
+  return (results as Array<Record<string, unknown>>)
+    .map((r) => ({
+      home: parseCountryCode(r.country_code) === homeCountry && homeCountry !== '',
+      coords: parseCoords(String(r.latitude ?? ''), String(r.longitude ?? '')),
+      label: [clean(r.name, 60), clean(r.admin1, 60), clean(r.country, 60)].filter(Boolean).join(', '),
+    }))
+    .filter((r) => r.coords && r.label && !seen.has(r.label) && seen.add(r.label))
+    .sort((a, b) => Number(b.home) - Number(a.home))
+    .slice(0, 6)
+    .map((r) => ({label: r.label, ...r.coords!}));
+}
+
+export function searchPlaces(name: string, homeCountry: string): Promise<RadioPlace[]> {
+  return cached(`place:${homeCountry}:${name.toLowerCase()}`, GEO_TTL_MS, async () => {
+    const base = process.env.RADIO_PLACES_URL || 'https://geocoding-api.open-meteo.com';
+    const qs = new URLSearchParams({name, count: '20', language: 'en', format: 'json'});
+    const res = await fetch(`${base}/v1/search?${qs}`, {
+      headers: {'User-Agent': USER_AGENT},
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!res.ok) throw new Error(`Place search answered ${res.status}`);
+    return parsePlaces(await res.json(), homeCountry);
+  });
+}

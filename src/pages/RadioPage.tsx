@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {RadioFavoriteButton} from '../components/RadioFavoriteButton';
+import {RadioLocationCard} from '../components/RadioLocationCard';
 import {useAuth} from '../context/AuthContext';
 import {usePlayer} from '../context/PlayerContext';
 import {useOnlineStatus} from '../hooks/useOnlineStatus';
@@ -30,8 +31,11 @@ import {
   getStationPlace,
   loadRadioSaved,
   locate,
+  LocationError,
+  saveCoords,
   stationToTrack,
   useRadioSaved,
+  type LocationProblem,
   type RadioBrowseResponse,
   type RadioCoords,
   type RadioSort,
@@ -231,7 +235,9 @@ export const RadioPage: React.FC = () => {
 
   const [debouncedQuery, setDebouncedQuery] = useState(query.trim());
   const [coords, setCoords] = useState<RadioCoords | null>(getSavedCoords);
-  const [locationState, setLocationState] = useState<'idle' | 'asking' | 'denied' | 'unavailable'>('idle');
+  const [asking, setAsking] = useState(false);
+  const [locationProblem, setLocationProblem] = useState<LocationProblem | null>(null);
+  const [changingPlace, setChangingPlace] = useState(false);
   const [result, setResult] = useState<RadioBrowseResponse | null>(rememberedResult?.result ?? null);
   const [loading, setLoading] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -247,25 +253,36 @@ export const RadioPage: React.FC = () => {
     return () => window.clearTimeout(timer);
   }, [query]);
 
-  const refreshPosition = useCallback(async () => {
-    setLocationState('asking');
+  const refreshPosition = useCallback(async (tapped = false) => {
+    setAsking(true);
     try {
       const next = await locate();
-      setLocationState('idle');
+      saveCoords(next);
+      setLocationProblem(null);
+      setChangingPlace(false);
       // Small moves do not change what is local, so the list stays put
       setCoords((prev) =>
-        prev && Math.abs(prev.lat - next.lat) < 0.1 && Math.abs(prev.lon - next.lon) < 0.1 ? prev : next
+        prev && !prev.label && Math.abs(prev.lat - next.lat) < 0.1 && Math.abs(prev.lon - next.lon) < 0.1
+          ? prev
+          : next
       );
     } catch (err) {
-      const denied = err instanceof Error && err.message === 'denied';
-      setLocationState(denied ? 'denied' : 'unavailable');
-      if (denied) setCoords(null);
+      const problem = err instanceof LocationError ? err.problem : 'unavailable';
+      setLocationProblem(problem);
+      // Permission was taken away: forget the device's old position, but keep a chosen place
+      if (!tapped && problem === 'blocked') {
+        saveCoords(null);
+        setCoords(null);
+      }
+    } finally {
+      setAsking(false);
     }
   }, []);
 
   useEffect(() => {
     if (offline) return;
-    void refreshPosition();
+    // A place the listener chose stays until they change it
+    if (!getSavedCoords()?.label) void refreshPosition();
     void loadRadioSaved().catch(() => {});
     if (!countriesCache) {
       void apiFetch<{countries: Array<{code: string}>}>('/api/radio/countries')
@@ -364,19 +381,19 @@ export const RadioPage: React.FC = () => {
         : debouncedQuery
           ? `Results for “${debouncedQuery}”`
           : result?.basis === 'near'
-            ? 'Near you'
+            ? coords?.label
+              ? `Near ${coords.label.split(',')[0]}`
+              : 'Near you'
             : where === 'all'
               ? 'Around the world'
               : result?.country
                 ? `${sort === 'name' ? 'Stations' : 'Popular'} in ${getCountryName(result.country)}`
                 : 'Stations';
 
-  const showLocationHint =
-    view === 'browse' &&
-    where === 'near' &&
-    !coords &&
-    !debouncedQuery &&
-    (locationState === 'denied' || locationState === 'unavailable');
+  const nearView = view === 'browse' && where === 'near' && !debouncedQuery;
+  // While the browser's own question is on screen, the card stays out of the way
+  const showLocationCard =
+    nearView && (changingPlace || (!coords && (locationProblem !== null || !asking)));
 
   if (offline) {
     return (
@@ -444,7 +461,7 @@ export const RadioPage: React.FC = () => {
             value={where}
             onChange={(value) => {
               update({where: value, view: 'browse'});
-              if (value === 'near' && !coords) void refreshPosition();
+              if (value === 'near' && !coords) void refreshPosition(true);
             }}
           >
             <option value="near">Near me</option>
@@ -521,22 +538,19 @@ export const RadioPage: React.FC = () => {
         )}
       </div>
 
-      {showLocationHint && (
-        <div className="flex items-center gap-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-secondary)] p-3.5">
-          <MapPin className="h-5 w-5 shrink-0 text-[var(--accent)]" aria-hidden="true" />
-          <p className="min-w-0 flex-1 text-[13px] leading-snug text-[var(--text-secondary)]">
-            {locationState === 'denied'
-              ? 'Location is blocked. Allow it for this app in your browser settings to see local stations.'
-              : 'Your location could not be found, so these are not local stations.'}
-          </p>
-          <button
-            type="button"
-            onClick={() => void refreshPosition()}
-            className="h-9 shrink-0 cursor-pointer rounded-full border border-[var(--border-strong)] px-3.5 text-[13px] font-semibold text-[var(--text-primary)] hover:border-[var(--accent)]"
-          >
-            Try again
-          </button>
-        </div>
+      {showLocationCard && (
+        <RadioLocationCard
+          problem={locationProblem}
+          asking={asking}
+          onUseDevice={() => void refreshPosition(true)}
+          onPick={(place) => {
+            saveCoords(place);
+            setCoords(place);
+            setLocationProblem(null);
+            setChangingPlace(false);
+          }}
+          onClose={coords ? () => setChangingPlace(false) : undefined}
+        />
       )}
 
       <section aria-label={heading} className="space-y-3">
@@ -544,6 +558,18 @@ export const RadioPage: React.FC = () => {
           {heading}
           {view === 'browse' && loading && result && (
             <Loader2 className="h-4 w-4 animate-spin text-[var(--accent)]" aria-label="Loading" />
+          )}
+          {nearView && coords && !changingPlace && (
+            <button
+              type="button"
+              onClick={() => {
+                setLocationProblem(null);
+                setChangingPlace(true);
+              }}
+              className="ml-auto h-9 shrink-0 cursor-pointer rounded-full px-3 font-sans text-[13px] font-semibold tracking-normal text-[var(--accent)] hover:underline"
+            >
+              Change
+            </button>
           )}
         </h2>
 

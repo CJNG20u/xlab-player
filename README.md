@@ -277,7 +277,8 @@ The **Radio** tab plays live stations from the free [Radio Browser](https://www.
 - **Near me** asks for the device's location and lists the closest stations first. The position is rounded to about 1 km, stays on the device and your server, and is never sent to the directory. Without it, popular stations in the listener's country are shown.
 - Search by name or genre, filter by country, sort, and star favorites. Favorites and recently played stations are separate for each user.
 - Streams are relayed through your server so that plain `http` stations also work on the `https` app. Nothing is saved, but each listener uses the station's bitrate (about 58 MB per hour at 128 kbps). Addresses inside your home network are refused.
-- Location needs HTTPS. Stations that only offer HLS (`.m3u8`) are left out.
+- No location permission? Type a city or ZIP code instead (place search by [Open-Meteo](https://open-meteo.com/); only the typed text is sent).
+- Location needs HTTPS, and a reverse proxy must not send a `Permissions-Policy` header with `geolocation=()`. Stations that only offer HLS (`.m3u8`) are left out.
 
 ### Playlist privacy
 

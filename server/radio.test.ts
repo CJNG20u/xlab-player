@@ -9,6 +9,7 @@ import {
   distanceKm,
   parseCoords,
   parseCountryCode,
+  parsePlaces,
   pickNearby,
   toPublicStation,
   toRadioStation,
@@ -64,6 +65,17 @@ test('pickNearby sorts by distance band, then popularity, and stops at the radiu
   ];
   assert.deepEqual(pickNearby(list, {lat: 25.77, lon: -80.19}).map((s) => s.id), [uuid(3), uuid(2), uuid(1)]);
   assert.ok(Math.abs(distanceKm(25.77, -80.19, 40.71, -74.01) - 1757) < 10);
+});
+
+test('parsePlaces puts the home country first and skips bad rows', () => {
+  const body = {results: [
+    {name: 'Miami', admin1: 'Queensland', country: 'Australia', country_code: 'AU', latitude: -28.07, longitude: 153.44},
+    {name: 'Broken', latitude: null, longitude: 5},
+    {name: 'Miami', admin1: 'Florida', country: 'United States', country_code: 'US', latitude: 25.77427, longitude: -80.19366},
+  ]};
+  assert.deepEqual(parsePlaces(body, 'US')[0], {label: 'Miami, Florida, United States', lat: 25.77, lon: -80.19});
+  assert.equal(parsePlaces(body, 'US').length, 2);
+  assert.deepEqual(parsePlaces({generationtime_ms: 1}, 'US'), []);
 });
 
 test('dedupeStations removes repeats by name within a country', () => {

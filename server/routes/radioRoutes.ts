@@ -9,6 +9,7 @@ import {
   parseCountryCode,
   parseRadioSort,
   reportStationPlay,
+  searchPlaces,
   toPublicStation,
   type RadioStation,
 } from '../radio.ts';
@@ -67,6 +68,28 @@ function savePlay(userId: number, station: RadioStation): void {
   ).run(userId, userId, MAX_RECENTS);
 }
 
+/** Cloudflare adds the visitor's country; the browser's region is the fallback. */
+function homeCountryOf(req: AuthRequest): string {
+  return (
+    parseCountryCode(req.headers['cf-ipcountry']).replace(/^(XX|T1)$/, '') ||
+    parseCountryCode(req.query.region)
+  );
+}
+
+radioRouter.get('/places', async (req: AuthRequest, res) => {
+  const name = typeof req.query.q === 'string' ? req.query.q.trim().slice(0, 80) : '';
+  if (name.length < 2) {
+    res.json({places: []});
+    return;
+  }
+  try {
+    res.json({places: await searchPlaces(name, homeCountryOf(req))});
+  } catch (err) {
+    console.warn('[radio] place search failed:', err instanceof Error ? err.message : 'error');
+    res.status(502).json({error: 'Place search is not answering right now. Try again in a moment.'});
+  }
+});
+
 radioRouter.get('/stations', async (req: AuthRequest, res) => {
   const text = (value: unknown, max: number) =>
     typeof value === 'string' ? value.trim().slice(0, max) : '';
@@ -79,10 +102,7 @@ radioRouter.get('/stations', async (req: AuthRequest, res) => {
       tag: text(req.query.tag, 40).toLowerCase(),
       sort: parseRadioSort(req.query.sort),
       coords: parseCoords(req.query.lat, req.query.lon),
-      // Cloudflare adds the visitor's country; the browser's region is the fallback
-      homeCountry:
-        parseCountryCode(req.headers['cf-ipcountry']).replace(/^(XX|T1)$/, '') ||
-        parseCountryCode(req.query.region),
+      homeCountry: homeCountryOf(req),
       offset: Number.isFinite(offset) && offset > 0 ? Math.min(offset, 10_000) : 0,
     });
     res.json(result);

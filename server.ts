@@ -133,6 +133,11 @@ async function startServer() {
   enforceAudioCacheLimit();
 
   app.set('trust proxy', 1);
+  // The Radio page uses the device's location. Nothing embedded in the app may.
+  app.use((_req, res, next) => {
+    res.setHeader('Permissions-Policy', 'geolocation=(self)');
+    next();
+  });
   app.use(cookieParser());
   app.use(express.json({limit: '10mb'}));
   app.use(express.urlencoded({extended: true}));
