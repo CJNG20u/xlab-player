@@ -100,7 +100,7 @@ export function stationToTrack(s: RadioStation): Track {
   });
 }
 
-/** Browser region (en-US -> US), used until the position is known. */
+/** Browser region (en-US -> US), used until a place is chosen. */
 export function getBrowserRegion(): string {
   try {
     return new Intl.Locale(navigator.language).maximize().region ?? '';
@@ -116,27 +116,14 @@ export function formatStationDistance(km: number): string {
 }
 
 // ---------------------------------------------------------------------------
-// Position. Kept on this device, rounded to about 1 km.
+// Chosen place. Kept on this device.
 // ---------------------------------------------------------------------------
 
+/** City or ZIP code the listener picked. */
 export interface RadioCoords {
   lat: number;
   lon: number;
-  /** Set when the listener picked a place instead of sharing the device's position. */
-  label?: string;
-}
-
-/**
- * blocked: the listener or the browser said no.
- * site: a server header forbids location, so the browser never asks.
- * wrapper: running inside an Android app shell that does not pass the request on.
- */
-export type LocationProblem = 'blocked' | 'site' | 'wrapper' | 'insecure' | 'unavailable';
-
-export class LocationError extends Error {
-  constructor(readonly problem: LocationProblem) {
-    super(problem);
-  }
+  label: string;
 }
 
 const COORDS_KEY = 'xlabplayer_radio_coords';
@@ -144,57 +131,18 @@ const COORDS_KEY = 'xlabplayer_radio_coords';
 export function getSavedCoords(): RadioCoords | null {
   try {
     const raw = JSON.parse(localStorage.getItem(COORDS_KEY) || 'null');
-    return typeof raw?.lat === 'number' && typeof raw?.lon === 'number' ? raw : null;
+    return typeof raw?.lat === 'number' && typeof raw?.lon === 'number' && raw.label ? raw : null;
   } catch {
     return null;
   }
 }
 
-export function saveCoords(coords: RadioCoords | null): void {
+export function saveCoords(coords: RadioCoords): void {
   try {
-    if (coords) localStorage.setItem(COORDS_KEY, JSON.stringify(coords));
-    else localStorage.removeItem(COORDS_KEY);
+    localStorage.setItem(COORDS_KEY, JSON.stringify(coords));
   } catch {
-    // Private mode: the position is used for this visit only
+    // Private mode: the place is used for this visit only
   }
-}
-
-function isForbiddenByHeader(): boolean {
-  const doc = document as Document & {
-    permissionsPolicy?: {allowsFeature(name: string): boolean};
-    featurePolicy?: {allowsFeature(name: string): boolean};
-  };
-  const policy = doc.permissionsPolicy ?? doc.featurePolicy;
-  try {
-    return policy ? !policy.allowsFeature('geolocation') : false;
-  } catch {
-    return false;
-  }
-}
-
-export function isIos(): boolean {
-  return /iPhone|iPad|iPod/.test(navigator.userAgent) ||
-    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-}
-
-export function locate(): Promise<RadioCoords> {
-  return new Promise((resolve, reject) => {
-    if (!window.isSecureContext) return reject(new LocationError('insecure'));
-    if (!('geolocation' in navigator)) return reject(new LocationError('unavailable'));
-    if (isForbiddenByHeader()) return reject(new LocationError('site'));
-    navigator.geolocation.getCurrentPosition(
-      (pos) =>
-        resolve({
-          lat: Math.round(pos.coords.latitude * 100) / 100,
-          lon: Math.round(pos.coords.longitude * 100) / 100,
-        }),
-      (err) => {
-        if (err.code !== err.PERMISSION_DENIED) return reject(new LocationError('unavailable'));
-        reject(new LocationError(/; wv\)/.test(navigator.userAgent) ? 'wrapper' : 'blocked'));
-      },
-      {enableHighAccuracy: false, maximumAge: 10 * 60_000, timeout: 15_000}
-    );
-  });
 }
 
 // ---------------------------------------------------------------------------

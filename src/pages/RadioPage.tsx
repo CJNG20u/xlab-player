@@ -30,12 +30,9 @@ import {
   getStationLogoUrl,
   getStationPlace,
   loadRadioSaved,
-  locate,
-  LocationError,
   saveCoords,
   stationToTrack,
   useRadioSaved,
-  type LocationProblem,
   type RadioBrowseResponse,
   type RadioCoords,
   type RadioSort,
@@ -235,8 +232,6 @@ export const RadioPage: React.FC = () => {
 
   const [debouncedQuery, setDebouncedQuery] = useState(query.trim());
   const [coords, setCoords] = useState<RadioCoords | null>(getSavedCoords);
-  const [asking, setAsking] = useState(false);
-  const [locationProblem, setLocationProblem] = useState<LocationProblem | null>(null);
   const [changingPlace, setChangingPlace] = useState(false);
   const [result, setResult] = useState<RadioBrowseResponse | null>(rememberedResult?.result ?? null);
   const [loading, setLoading] = useState(false);
@@ -253,36 +248,8 @@ export const RadioPage: React.FC = () => {
     return () => window.clearTimeout(timer);
   }, [query]);
 
-  const refreshPosition = useCallback(async (tapped = false) => {
-    setAsking(true);
-    try {
-      const next = await locate();
-      saveCoords(next);
-      setLocationProblem(null);
-      setChangingPlace(false);
-      // Small moves do not change what is local, so the list stays put
-      setCoords((prev) =>
-        prev && !prev.label && Math.abs(prev.lat - next.lat) < 0.1 && Math.abs(prev.lon - next.lon) < 0.1
-          ? prev
-          : next
-      );
-    } catch (err) {
-      const problem = err instanceof LocationError ? err.problem : 'unavailable';
-      setLocationProblem(problem);
-      // Permission was taken away: forget the device's old position, but keep a chosen place
-      if (!tapped && problem === 'blocked') {
-        saveCoords(null);
-        setCoords(null);
-      }
-    } finally {
-      setAsking(false);
-    }
-  }, []);
-
   useEffect(() => {
     if (offline) return;
-    // A place the listener chose stays until they change it
-    if (!getSavedCoords()?.label) void refreshPosition();
     void loadRadioSaved().catch(() => {});
     if (!countriesCache) {
       void apiFetch<{countries: Array<{code: string}>}>('/api/radio/countries')
@@ -294,7 +261,7 @@ export const RadioPage: React.FC = () => {
         })
         .catch(() => {});
     }
-  }, [offline, refreshPosition]);
+  }, [offline]);
 
   const requestParams = useMemo(() => {
     const qs = new URLSearchParams({sort, region: getBrowserRegion()});
@@ -391,9 +358,7 @@ export const RadioPage: React.FC = () => {
                 : 'Stations';
 
   const nearView = view === 'browse' && where === 'near' && !debouncedQuery;
-  // While the browser's own question is on screen, the card stays out of the way
-  const showLocationCard =
-    nearView && (changingPlace || (!coords && (locationProblem !== null || !asking)));
+  const showLocationCard = nearView && (changingPlace || !coords);
 
   if (offline) {
     return (
@@ -459,10 +424,7 @@ export const RadioPage: React.FC = () => {
             label="Where"
             icon={where === 'near' ? <MapPin className="h-4 w-4" /> : <Globe2 className="h-4 w-4" />}
             value={where}
-            onChange={(value) => {
-              update({where: value, view: 'browse'});
-              if (value === 'near' && !coords) void refreshPosition(true);
-            }}
+            onChange={(value) => update({where: value, view: 'browse'})}
           >
             <option value="near">Near me</option>
             <option value="all">All countries</option>
@@ -540,13 +502,9 @@ export const RadioPage: React.FC = () => {
 
       {showLocationCard && (
         <RadioLocationCard
-          problem={locationProblem}
-          asking={asking}
-          onUseDevice={() => void refreshPosition(true)}
           onPick={(place) => {
             saveCoords(place);
             setCoords(place);
-            setLocationProblem(null);
             setChangingPlace(false);
           }}
           onClose={coords ? () => setChangingPlace(false) : undefined}
@@ -562,10 +520,7 @@ export const RadioPage: React.FC = () => {
           {nearView && coords && !changingPlace && (
             <button
               type="button"
-              onClick={() => {
-                setLocationProblem(null);
-                setChangingPlace(true);
-              }}
+              onClick={() => setChangingPlace(true)}
               className="ml-auto h-9 shrink-0 cursor-pointer rounded-full px-3 font-sans text-[13px] font-semibold tracking-normal text-[var(--accent)] hover:underline"
             >
               Change

@@ -1,50 +1,22 @@
-import {Loader2, LocateFixed, MapPin, X} from 'lucide-react';
+import {Loader2, MapPin, X} from 'lucide-react';
 import React, {useState} from 'react';
 import {apiFetch} from '../lib/api';
-import {getBrowserRegion, isIos, type LocationProblem, type RadioCoords} from '../lib/radio';
-
-function explain(problem: LocationProblem | null): string {
-  switch (problem) {
-    case 'blocked':
-      return isIos()
-        ? 'Location is turned off for this app. On your iPhone, open Settings, Privacy & Security, Location Services, Safari Websites and choose While Using the App.'
-        : window.matchMedia('(display-mode: standalone)').matches
-          ? 'Location is turned off for this app. Hold the app icon on your home screen, tap App info, then Permissions, and allow Location. Also check that location is on for your phone and for Chrome.'
-          : 'Location is turned off for this app. In Chrome, tap the icon left of the address, then Permissions, and allow Location. Also check that location is on for Chrome in your phone settings.';
-    case 'site':
-      return 'The server hosting this app does not allow location, so your phone was never asked. Type your city instead.';
-    case 'wrapper':
-      return 'This version of the app cannot ask for location. Type your city instead.';
-    case 'insecure':
-      return 'Location only works over HTTPS. Type your city instead.';
-    case 'unavailable':
-      return 'Your device could not find its location. Try again or type your city.';
-    default:
-      return 'Share your location or type your city to hear stations around you.';
-  }
-}
+import {getBrowserRegion, type RadioCoords} from '../lib/radio';
 
 interface RadioLocationCardProps {
-  problem: LocationProblem | null;
-  asking: boolean;
-  onUseDevice: () => void;
   onPick: (coords: RadioCoords) => void;
   /** Present when a place is already set and the card can be put away. */
   onClose?: () => void;
 }
 
 export const RadioLocationCard: React.FC<RadioLocationCardProps> = ({
-  problem,
-  asking,
-  onUseDevice,
   onPick,
   onClose,
 }) => {
   const [text, setText] = useState('');
-  const [places, setPlaces] = useState<Array<Required<RadioCoords>> | null>(null);
+  const [places, setPlaces] = useState<Array<RadioCoords> | null>(null);
   const [searching, setSearching] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const canAsk = problem !== 'site' && problem !== 'wrapper' && problem !== 'insecure';
 
   const search = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -53,7 +25,7 @@ export const RadioLocationCard: React.FC<RadioLocationCardProps> = ({
     setError(null);
     try {
       const qs = new URLSearchParams({q: text.trim(), region: getBrowserRegion()});
-      const res = await apiFetch<{places: Array<Required<RadioCoords>>}>(`/api/radio/places?${qs}`);
+      const res = await apiFetch<{places: Array<RadioCoords>}>(`/api/radio/places?${qs}`);
       setPlaces(res.places);
     } catch (err) {
       setPlaces(null);
@@ -65,20 +37,20 @@ export const RadioLocationCard: React.FC<RadioLocationCardProps> = ({
 
   return (
     <section
-      aria-label="Your location"
+      aria-label="Your city"
       className="space-y-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-secondary)] p-4"
     >
-      <div className="flex items-start gap-3">
-        <MapPin className="mt-0.5 h-5 w-5 shrink-0 text-[var(--accent)]" aria-hidden="true" />
+      <div className="flex items-center gap-3">
+        <MapPin className="h-5 w-5 shrink-0 text-[var(--accent)]" aria-hidden="true" />
         <p className="min-w-0 flex-1 text-[13px] leading-relaxed text-[var(--text-secondary)]">
-          {explain(problem)}
+          Type your city or ZIP code to hear stations around you.
         </p>
         {onClose && (
           <button
             type="button"
             onClick={onClose}
             aria-label="Close"
-            className="-mr-1.5 -mt-1.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+            className="-my-2 -mr-1.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
           >
             <X className="h-4 w-4" />
           </button>
@@ -133,18 +105,6 @@ export const RadioLocationCard: React.FC<RadioLocationCardProps> = ({
             Place search by Open-Meteo.com
           </a>
         </div>
-      )}
-
-      {canAsk && (
-        <button
-          type="button"
-          disabled={asking}
-          onClick={onUseDevice}
-          className="flex h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-full border border-[var(--border-strong)] text-sm font-semibold text-[var(--text-primary)] hover:border-[var(--accent)] disabled:opacity-60"
-        >
-          {asking ? <Loader2 className="h-4 w-4 animate-spin" /> : <LocateFixed className="h-4 w-4" />}
-          {asking ? 'Finding you...' : 'Use my location'}
-        </button>
       )}
     </section>
   );
