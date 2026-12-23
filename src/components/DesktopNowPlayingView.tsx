@@ -41,6 +41,7 @@ export interface DesktopNowPlayingViewProps {
   dominantTopHexColor: string;
   coverUrl: string | null;
   actionToast: string | null;
+  canShowLyrics: boolean;
   lyricsLoading: boolean;
   isInstrumental: boolean;
   parsedLyrics: ParsedLyrics | null;
@@ -68,6 +69,7 @@ export const DesktopNowPlayingView: React.FC<DesktopNowPlayingViewProps> = ({
   dominantTopHexColor,
   coverUrl,
   actionToast,
+  canShowLyrics,
   lyricsLoading,
   isInstrumental,
   parsedLyrics,
@@ -101,7 +103,7 @@ export const DesktopNowPlayingView: React.FC<DesktopNowPlayingViewProps> = ({
 
   const trackId = activeTrack?.id ?? null;
   const hasLyrics = Boolean(parsedLyrics && parsedLyrics.lines.length > 0 && !isInstrumental);
-  const showLyricsPane = desktopLyricsVisible && (lyricsLoading || hasLyrics);
+  const showLyricsPane = desktopLyricsVisible && canShowLyrics && (lyricsLoading || hasLyrics);
 
   // Reset auto-scroll pause when switching track or toggling lyrics on
   useEffect(() => {
@@ -250,7 +252,7 @@ export const DesktopNowPlayingView: React.FC<DesktopNowPlayingViewProps> = ({
                 </button>
               )}
 
-              {activeTrack && !isLive && (
+              {activeTrack && canShowLyrics && (
                 <button
                   type="button"
                   onClick={toggleDesktopLyrics}

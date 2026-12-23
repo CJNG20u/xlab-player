@@ -13,6 +13,7 @@ import {
   toPublicStation,
   type RadioStation,
 } from '../radio.ts';
+import {getStationSong, IcyDemuxer, parseIcySong, trackStation} from '../icy.ts';
 import {openPublicUrl, openStationStream, readLimited} from '../radioStream.ts';
 
 export const radioRouter = Router();
@@ -161,7 +162,7 @@ radioRouter.get('/stream/:id', async (req: AuthRequest, res: Response) => {
       res.status(404).json({error: 'Station not found'});
       return;
     }
-    const {res: upstream, type} = await openStationStream(station.url, abort.signal);
+    const {res: upstream, type, metaInterval} = await openStationStream(station.url, abort.signal);
     if (res.destroyed) {
       upstream.destroy();
       return;
@@ -176,6 +177,13 @@ radioRouter.get('/stream/:id', async (req: AuthRequest, res: Response) => {
       'X-Accel-Buffering': 'no',
       'X-Content-Type-Options': 'nosniff',
     });
+    const song = trackStation(station.id);
+    const demuxer = metaInterval
+      ? new IcyDemuxer(metaInterval, (block) => {
+          const next = parseIcySong(block, station.name);
+          if (next !== undefined) song.update(next);
+        })
+      : null;
     // Drops both a silent station and a listener that stopped reading
     let lastWrite = Date.now();
     const watchdog = setInterval(() => {
@@ -186,7 +194,8 @@ radioRouter.get('/stream/:id', async (req: AuthRequest, res: Response) => {
     }, 15_000);
     upstream.on('data', (chunk: Buffer) => {
       lastWrite = Date.now();
-      if (!res.write(chunk)) {
+      const audio = demuxer ? demuxer.push(chunk) : chunk;
+      if (audio.length > 0 && !res.write(audio)) {
         upstream.pause();
         res.once('drain', () => upstream.resume());
       }
@@ -195,6 +204,7 @@ radioRouter.get('/stream/:id', async (req: AuthRequest, res: Response) => {
     upstream.on('error', () => res.destroy());
     res.on('close', () => {
       clearInterval(watchdog);
+      song.close();
       upstream.destroy();
     });
   } catch (err) {
@@ -203,6 +213,11 @@ radioRouter.get('/stream/:id', async (req: AuthRequest, res: Response) => {
     if (!res.headersSent) res.status(502).json({error: 'This station is not available right now'});
     else res.destroy();
   }
+});
+
+/** Song on air, when the station sends titles and someone is listening through this server. */
+radioRouter.get('/now/:id', (req, res) => {
+  res.set('Cache-Control', 'no-store').json({song: getStationSong(req.params.id)});
 });
 
 const IMAGE_TYPES = new Set(['image/png', 'image/jpeg', 'image/jpg', 'image/webp', 'image/gif', 'image/x-icon', 'image/vnd.microsoft.icon']);

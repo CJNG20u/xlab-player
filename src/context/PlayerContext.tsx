@@ -39,7 +39,7 @@ import {
   updateTapDiagnostic,
   updateTransitionDiagnostic,
 } from '../lib/playbackDiagnostics';
-import {isLiveRadio} from '../lib/radio';
+import {isLiveRadio, withRadioSong} from '../lib/radio';
 import {
   getTrackWarmthState,
   isBackgroundWarmupEnabled,
@@ -1210,8 +1210,9 @@ export const PlayerProvider: React.FC<{children: React.ReactNode}> = ({children}
     }
   }, []);
 
-  const syncMediaSessionMetadata = useCallback((track: Track | null, force = false) => {
+  const syncMediaSessionMetadata = useCallback((baseTrack: Track | null, force = false) => {
     if (!('mediaSession' in navigator)) return;
+    const track = baseTrack && withRadioSong(baseTrack);
 
     if (!track) {
       lastMetadataKeyRef.current = null;
@@ -1264,7 +1265,7 @@ export const PlayerProvider: React.FC<{children: React.ReactNode}> = ({children}
       void resolveGuaranteedMediaArtwork(track).then((canvasArtwork) => {
         if (!canvasArtwork || canvasArtwork.length === 0) return;
         if (metadataArtworkReqIdRef.current !== reqId) return;
-        const activeTrack = stateRef.current.currentTrack;
+        const activeTrack = stateRef.current.currentTrack && withRadioSong(stateRef.current.currentTrack);
         if (!activeTrack || getTrackMetadataKey(activeTrack) !== key) return;
         try {
           navigator.mediaSession.metadata = new MediaMetadata({

@@ -138,12 +138,15 @@ export function firstPlaylistUrl(body: string): string | null {
 export async function openStationStream(
   url: string,
   signal: AbortSignal
-): Promise<{res: http.IncomingMessage; type: string}> {
+): Promise<{res: http.IncomingMessage; type: string; metaInterval: number}> {
   let target = url;
   for (let hop = 0; hop < 3; hop += 1) {
-    const res = await openPublicUrl(target, {}, 10_000, signal);
+    const res = await openPublicUrl(target, {'Icy-MetaData': '1'}, 10_000, signal);
     const type = classifyStreamType(res.headers['content-type']);
-    if (type && type !== 'playlist') return {res, type};
+    if (type && type !== 'playlist') {
+      const interval = Number(res.headers['icy-metaint']);
+      return {res, type, metaInterval: Number.isInteger(interval) && interval > 0 ? interval : 0};
+    }
     if (type === null) {
       res.destroy();
       throw new Error('Not an audio stream');

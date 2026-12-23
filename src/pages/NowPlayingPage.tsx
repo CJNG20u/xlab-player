@@ -43,7 +43,7 @@ import {
 } from '../lib/api';
 import {usePlaybackTime} from '../lib/playbackClock';
 import {addStreamTracksToPlaylist, isVirtualPlaylist} from '../lib/playlistTracks';
-import {getRadioStationId, isLiveRadio} from '../lib/radio';
+import {getRadioStationId, isLiveRadio, useRadioSong, withRadioSong} from '../lib/radio';
 import {useRemoteControl} from '../lib/remoteControl';
 import {useScrollReady} from '../lib/scrollHistory';
 import type {Playlist, RepeatMode, Track} from '../types';
@@ -206,10 +206,17 @@ export const NowPlayingPage: React.FC = () => {
   }, [isRemoteActive, remote.targetState?.track]);
 
   const localTime = usePlaybackTime();
-  const activeTrack = isRemoteActive ? remoteTrackObj : currentTrack;
+  const baseTrack = isRemoteActive ? remoteTrackObj : currentTrack;
+  const liveSong = useRadioSong(baseTrack);
+  const activeTrack = useMemo(
+    () => baseTrack && withRadioSong(baseTrack, liveSong),
+    [baseTrack, liveSong]
+  );
   const isLive = isLiveRadio(activeTrack);
   const currentStationId = getRadioStationId(currentTrack);
-  const lyricsOpen = lyricsOpenSetting && !isLive;
+  // Radio has lyrics once the station names both the artist and the song
+  const canShowLyrics = !isLive || Boolean(liveSong?.artist);
+  const lyricsOpen = lyricsOpenSetting && canShowLyrics;
   const activeIsPlaying = isRemoteActive ? Boolean(remote.targetState?.isPlaying) : isPlaying;
   const activeTime = isRemoteActive ? remote.extrapolatedPositionSec : localTime;
   const activeDuration = isRemoteActive ? remote.targetState?.track?.duration || 0 : duration;
@@ -569,7 +576,7 @@ export const NowPlayingPage: React.FC = () => {
   // via GET /api/lyrics (local tags/.lrc -> SQLite lyrics_cache -> LRCLIB API),
   // with IndexedDB offline fallback when disconnected.
   useEffect(() => {
-    if (!activeTrack || isLiveRadio(activeTrack) || (!trackTitle.trim() && typeof trackId !== 'number')) {
+    if (!activeTrack || !canShowLyrics || (!trackTitle.trim() && typeof trackId !== 'number')) {
       setLyricsData(null);
       setLyricsLoading(false);
       return;
@@ -615,14 +622,22 @@ export const NowPlayingPage: React.FC = () => {
         if (localNumericId !== null) qs.set('trackId', String(localNumericId));
         if (trackTitle.trim()) qs.set('title', trackTitle.trim());
         if (trackArtist.trim()) qs.set('artist', trackArtist.trim());
-        if (trackAlbum.trim()) qs.set('album', trackAlbum.trim());
+        // For radio the album field holds the station name
+        if (trackAlbum.trim() && !isLive) qs.set('album', trackAlbum.trim());
         if (Number.isFinite(trackMetaDuration) && trackMetaDuration > 0) {
           qs.set('duration', String(Math.round(trackMetaDuration)));
         }
 
-        const res = await apiFetch<LyricsResponsePayload>(`/api/lyrics?${qs.toString()}`, {
+        let res = await apiFetch<LyricsResponsePayload>(`/api/lyrics?${qs.toString()}`, {
           signal: controller.signal,
         });
+        if (isLive && !res.lyrics && !res.syncedLyrics && !res.plainLyrics && !res.instrumental) {
+          // Some stations send "Song - Artist" instead
+          const swapped = new URLSearchParams({title: trackArtist.trim(), artist: trackTitle.trim()});
+          res = await apiFetch<LyricsResponsePayload>(`/api/lyrics?${swapped.toString()}`, {
+            signal: controller.signal,
+          });
+        }
         if (cancelled) return;
 
         const normalized: LyricsResponsePayload = {
@@ -660,12 +675,19 @@ export const NowPlayingPage: React.FC = () => {
       cancelled = true;
       controller.abort();
     };
-  }, [activeTrack, trackAlbum, trackArtist, trackId, trackIsYouTube, trackMetaDuration, trackTitle]);
+  }, [activeTrack, canShowLyrics, isLive, trackAlbum, trackArtist, trackId, trackIsYouTube, trackMetaDuration, trackTitle]);
 
   const rawLyricsText = useMemo(() => {
     if (!lyricsData) return null;
+    if (isLive) {
+      // The position inside the song is unknown on air, so the lines are not timed
+      return (lyricsData.plainLyrics || lyricsData.syncedLyrics || lyricsData.lyrics || '').replace(
+        /\[\d{1,2}:\d{2}(?:\.\d{1,3})?\]\s*/g,
+        ''
+      ) || null;
+    }
     return lyricsData.syncedLyrics || lyricsData.lyrics || lyricsData.plainLyrics || null;
-  }, [lyricsData]);
+  }, [isLive, lyricsData]);
 
   const parsedLyrics = useMemo(() => {
     if (!rawLyricsText) return null;
@@ -743,6 +765,7 @@ export const NowPlayingPage: React.FC = () => {
           dominantTopHexColor={dominantTopHexColor}
           coverUrl={coverUrl}
           actionToast={actionToast}
+          canShowLyrics={canShowLyrics}
           lyricsLoading={lyricsLoading}
           isInstrumental={Boolean(lyricsData?.instrumental)}
           parsedLyrics={parsedLyrics}
@@ -838,6 +861,7 @@ export const NowPlayingPage: React.FC = () => {
           activeRepeat={activeRepeat}
           radioMode={radioMode}
           lyricsOpen={lyricsOpen}
+          canShowLyrics={canShowLyrics}
           lyricsLoading={lyricsLoading}
           isInstrumental={Boolean(lyricsData?.instrumental)}
           parsedLyrics={parsedLyrics}

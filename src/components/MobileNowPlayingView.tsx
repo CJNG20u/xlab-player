@@ -56,6 +56,7 @@ export interface MobileNowPlayingViewProps {
   activeRepeat: RepeatMode;
   radioMode: boolean;
   lyricsOpen: boolean;
+  canShowLyrics: boolean;
   lyricsLoading: boolean;
   isInstrumental: boolean;
   parsedLyrics: ParsedLyrics | null;
@@ -211,6 +212,7 @@ export const MobileNowPlayingView: React.FC<MobileNowPlayingViewProps> = ({
   activeRepeat,
   radioMode,
   lyricsOpen,
+  canShowLyrics,
   lyricsLoading,
   isInstrumental,
   parsedLyrics,
@@ -1197,8 +1199,14 @@ export const MobileNowPlayingView: React.FC<MobileNowPlayingViewProps> = ({
         {isLive ? (
         <div className="mt-6 flex w-full items-center justify-center gap-2">
           <LiveBadge />
-          {activeTrack.bitrate > 0 && (
-            <span className="text-[11px] font-medium text-[var(--np-time-text)]">{qualityPillLabel}</span>
+          {(activeTrack.album !== 'Live radio' || activeTrack.bitrate > 0) && (
+            <span
+              className={`min-w-0 truncate text-[12px] font-medium ${
+                lyricsOpen ? 'text-white/70' : 'text-[var(--np-time-text)]'
+              }`}
+            >
+              {activeTrack.album !== 'Live radio' ? activeTrack.album : qualityPillLabel}
+            </span>
           )}
         </div>
         ) : (
@@ -1404,7 +1412,7 @@ export const MobileNowPlayingView: React.FC<MobileNowPlayingViewProps> = ({
             <button
               type="button"
               onClick={onToggleLyrics}
-              disabled={isLive}
+              disabled={!canShowLyrics}
               aria-label="Toggle Lyrics"
               aria-pressed={false}
               className="disabled:opacity-35 flex h-11 w-11 items-center justify-center rounded-full text-[var(--np-quiet-icon)] hover:text-[var(--np-quiet-icon-hover)] active:scale-90 transition-all"
