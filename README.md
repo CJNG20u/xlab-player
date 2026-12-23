@@ -276,7 +276,6 @@ The **Radio** tab plays live stations from the free [Radio Browser](https://www.
 
 - **Near me** lists the closest stations to a city or ZIP code you type once. The app never asks for the device's location. The typed text goes to the [Open-Meteo](https://open-meteo.com/) place search, and the chosen place is remembered on the device. Without one, popular stations in the listener's country are shown.
 - Search by name or genre, filter by country, sort, and star favorites. Favorites and recently played stations are separate for each user.
-- **Song on air:** when a station sends titles, Now Playing and the lock screen show the song and artist, and the lyrics button works. Radio lyrics scroll by hand, since the position inside the song is unknown. Stations that send no titles show only their name.
 - Streams are relayed through your server so that plain `http` stations also work on the `https` app. Nothing is saved, but each listener uses the station's bitrate (about 58 MB per hour at 128 kbps). Addresses inside your home network are refused.
 - Stations that only offer HLS (`.m3u8`) are left out.
 

@@ -42,7 +42,7 @@ import {useSwipeTrackGesture} from '../hooks/useSwipeTrackGesture';
 import {apiFetch, formatDuration} from '../lib/api';
 import {getTime as getPlaybackTime, usePlaybackTime} from '../lib/playbackClock';
 import {useYouTubePlaylistJobsSync} from '../lib/playlistJobs';
-import {getRadioStationId, isLiveRadio, useRadioSong, watchRadioSong, withRadioSong} from '../lib/radio';
+import {getRadioStationId, isLiveRadio} from '../lib/radio';
 import {useRemoteControl} from '../lib/remoteControl';
 import {useMainScrollRestoration} from '../lib/scrollHistory';
 import {getTabGroup, openPrimaryDestination, rememberTabLocation} from '../lib/tabMemory';
@@ -279,7 +279,7 @@ const AppShellInner: React.FC = () => {
   }, []);
 
   // Effective transport state & handlers: route to remote target when selected (never starting local audio)
-  const baseDisplayTrack = remote.isRemoteActive
+  const displayTrack = remote.isRemoteActive
     ? remote.targetState?.track
       ? {
           id: remote.targetState.track.id,
@@ -301,10 +301,6 @@ const AppShellInner: React.FC = () => {
   const displayIsPlaying = remote.isRemoteActive
     ? Boolean(remote.targetState?.isPlaying)
     : isPlaying;
-  const liveSong = useRadioSong(baseDisplayTrack);
-  const displayTrack = baseDisplayTrack && withRadioSong(baseDisplayTrack, liveSong);
-  const liveStationId = displayIsPlaying ? getRadioStationId(baseDisplayTrack) : null;
-  useEffect(() => (liveStationId ? watchRadioSong(liveStationId) : undefined), [liveStationId]);
   const displayDuration = remote.isRemoteActive
     ? remote.targetState?.track?.duration || 0
     : duration;
@@ -1085,7 +1081,7 @@ const AppShellInner: React.FC = () => {
               <button
                 type="button"
                 onClick={handleDesktopToggleLyrics}
-                disabled={!displayTrack || (isCurrentLive && !liveSong?.artist)}
+                disabled={!displayTrack || isCurrentLive}
                 className={`p-2 rounded-full hover:bg-[var(--bg-elevated)] disabled:opacity-30 transition-colors cursor-pointer ${
                   isNowPlayingPage && desktopLyricsVisible
                     ? 'text-[var(--accent)]'
