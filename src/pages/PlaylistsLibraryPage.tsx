@@ -34,6 +34,7 @@ import {useLocation, useNavigate, useParams, useSearchParams} from 'react-router
 import {AddToPlaylistModal} from '../components/AddToPlaylistModal';
 import {AlbumArt, PlaylistMosaic} from '../components/AlbumArt';
 import {ConfirmDeleteModal} from '../components/ConfirmDeleteModal';
+import {isVirtualPlaylist} from '../lib/playlistTracks';
 import {CreatePlaylistModal} from '../components/CreatePlaylistModal';
 import {DuplicatesPanel} from '../components/DuplicatesPanel';
 import {LibraryAlbumsView, LibraryArtistsView} from '../components/LibraryArtistsAlbumsView';
@@ -678,8 +679,14 @@ export const PlaylistsLibraryPage: React.FC = () => {
     [selectedTracks]
   );
 
+  // Streamed songs in virtual playlists are not library tracks, so batch actions skip them
+  const selectableCount = useMemo(
+    () => filteredTracks.filter((t) => typeof t.id === 'number').length,
+    [filteredTracks]
+  );
+
   const allVisibleSelected =
-    filteredTracks.length > 0 && selectedTracks.length === filteredTracks.length;
+    selectableCount > 0 && selectedTracks.length === selectableCount;
 
   const exitSelectionMode = useCallback(() => {
     setSelectionMode(false);
@@ -765,10 +772,16 @@ export const PlaylistsLibraryPage: React.FC = () => {
     [handlePlayTrackCollection, navigate, offline]
   );
 
+  // Only library songs can be kept offline; streamed songs need a connection
+  const offlineCapableTracks = useMemo(
+    () => tracks.filter((t) => typeof t.id === 'number'),
+    [tracks]
+  );
+
   const playlistAllTracksCached = useMemo(() => {
-    if (!activePlaylist || tracks.length === 0) return false;
-    return tracks.every((t) => typeof t.id === 'number' && cachedTrackIds.has(t.id));
-  }, [activePlaylist, tracks, cachedTrackIds]);
+    if (!activePlaylist || offlineCapableTracks.length === 0) return false;
+    return offlineCapableTracks.every((t) => typeof t.id === 'number' && cachedTrackIds.has(t.id));
+  }, [activePlaylist, offlineCapableTracks, cachedTrackIds]);
 
   const playlistCachedCount = useMemo(() => {
     if (!activePlaylist || tracks.length === 0) return 0;
@@ -776,7 +789,7 @@ export const PlaylistsLibraryPage: React.FC = () => {
   }, [activePlaylist, tracks, cachedTrackIds]);
 
   const handleDownloadPlaylistOffline = async () => {
-    if (!activePlaylist || tracks.length === 0) return;
+    if (!activePlaylist || offlineCapableTracks.length === 0) return;
 
     // Clicking while actively downloading cancels the batch cleanly
     if (playlistDownloadProgress?.playlistId === activePlaylist.id) {
@@ -818,7 +831,7 @@ export const PlaylistsLibraryPage: React.FC = () => {
     setPlaylistDownloadProgress({
       playlistId: activePlaylist.id,
       completed,
-      total: tracks.length,
+      total: offlineCapableTracks.length,
     });
 
     let failed = 0;
@@ -836,7 +849,7 @@ export const PlaylistsLibraryPage: React.FC = () => {
           setPlaylistDownloadProgress({
             playlistId: activePlaylist.id,
             completed,
-            total: tracks.length,
+            total: offlineCapableTracks.length,
           });
         } catch (err) {
           if (err instanceof DOMException && err.name === 'AbortError') {
@@ -847,9 +860,9 @@ export const PlaylistsLibraryPage: React.FC = () => {
       }
 
       if (controller.signal.aborted) {
-        flashToast(`Download cancelled (${completed}/${tracks.length} saved offline)`);
+        flashToast(`Download cancelled (${completed}/${offlineCapableTracks.length} saved offline)`);
       } else if (failed > 0) {
-        flashToast(`Saved ${completed}/${tracks.length} tracks offline (${failed} failed)`);
+        flashToast(`Saved ${completed}/${offlineCapableTracks.length} tracks offline (${failed} failed)`);
       } else {
         flashToast(`Downloaded "${activePlaylist.name}" for offline playback`);
       }
@@ -1265,6 +1278,14 @@ export const PlaylistsLibraryPage: React.FC = () => {
                         M3U
                       </span>
                     )}
+                    {isVirtualPlaylist(activePlaylist) && (
+                      <span
+                        className="text-[10px] font-semibold text-[var(--accent)] border border-[var(--accent)]/40 bg-[var(--accent-soft)] rounded px-1.5 py-0.5 leading-none"
+                        title="Songs are streamed and use no space on the server"
+                      >
+                        Virtual
+                      </span>
+                    )}
                   </div>
                   <div className="flex items-center gap-2.5">
                     <h1 className="font-display text-3xl sm:text-5xl font-extrabold tracking-tight text-[var(--text-primary)] break-words min-w-0">
@@ -1417,7 +1438,7 @@ export const PlaylistsLibraryPage: React.FC = () => {
                   )}
 
                   {/* Download Playlist Offline Button with Progress State */}
-                  {tracks.length > 0 && (
+                  {offlineCapableTracks.length > 0 && (
                     <button
                       type="button"
                       disabled={
@@ -1458,7 +1479,7 @@ export const PlaylistsLibraryPage: React.FC = () => {
                           <ArrowDownCircle className="w-3.5 h-3.5 text-[var(--accent)]" />
                           <span>
                             {playlistCachedCount > 0
-                              ? `Download Offline (${playlistCachedCount}/${tracks.length})`
+                              ? `Download Offline (${playlistCachedCount}/${offlineCapableTracks.length})`
                               : 'Download Playlist Offline'}
                           </span>
                         </>
@@ -1466,7 +1487,7 @@ export const PlaylistsLibraryPage: React.FC = () => {
                     </button>
                   )}
 
-                  {filteredTracks.length > 0 && !offline && (
+                  {selectableCount > 0 && !offline && (
                     <>
                       <button
                         type="button"
@@ -1525,6 +1546,8 @@ export const PlaylistsLibraryPage: React.FC = () => {
 
                       {detailMenuOpen && (
                         <div className="absolute left-0 top-12 z-40 w-52 rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-subtle)] p-1.5 shadow-2xl">
+                          {!isVirtualPlaylist(activePlaylist) && (
+                          <>
                           <button
                             type="button"
                             onClick={() => void handleExportM3u(activePlaylist)}
@@ -1534,6 +1557,8 @@ export const PlaylistsLibraryPage: React.FC = () => {
                             Export as .m3u
                           </button>
                           <div className="my-1 border-t border-[var(--border-subtle)]" />
+                          </>
+                          )}
                           <button
                             type="button"
                             onClick={() => void handleDeletePlaylist(activePlaylist.id)}
@@ -1596,14 +1621,18 @@ export const PlaylistsLibraryPage: React.FC = () => {
                         This playlist is empty
                       </p>
                       <p className="mt-1.5 text-sm text-[var(--text-secondary)]">
-                        Open your Library and use the track menu or Select mode to add songs here.
+                        {isVirtualPlaylist(activePlaylist)
+                          ? 'Play any song and tap the plus button on Now Playing to add it here.'
+                          : 'Open your Library and use the track menu or Select mode to add songs here.'}
                       </p>
                       <button
                         type="button"
-                        onClick={() => navigate('/library/songs')}
+                        onClick={() =>
+                          navigate(isVirtualPlaylist(activePlaylist) ? '/' : '/library/songs')
+                        }
                         className="mt-5 rounded-full bg-[var(--btn-contrast-bg)] px-6 py-2.5 text-sm font-bold text-[var(--btn-contrast-text)] hover:scale-105 transition-transform"
                       >
-                        Browse Library
+                        {isVirtualPlaylist(activePlaylist) ? 'Find music' : 'Browse Library'}
                       </button>
                     </div>
                   );

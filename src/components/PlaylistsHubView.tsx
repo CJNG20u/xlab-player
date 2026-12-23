@@ -23,6 +23,7 @@ import {
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {useTheme} from '../context/ThemeContext';
 import {useLayoutMode} from '../hooks/useLayoutMode';
+import {isVirtualPlaylist} from '../lib/playlistTracks';
 import {getCoverUrl, getLocalPlayHistory, getTrackCoverUrl} from '../lib/api';
 import {
   computeLightTintedTopHex,
@@ -732,7 +733,7 @@ export const PlaylistsHubView: React.FC<PlaylistsHubViewProps> = ({
           ? pl.description
           : pl.source === 'm3u'
             ? `M3U · ${pl.track_count} ${pl.track_count === 1 ? 'track' : 'tracks'}`
-            : `${pl.track_count} ${pl.track_count === 1 ? 'track' : 'tracks'}`;
+            : `${isVirtualPlaylist(pl) ? 'Virtual · ' : ''}${pl.track_count} ${pl.track_count === 1 ? 'track' : 'tracks'}`;
     const isOthersPlaylist =
       currentUserId !== undefined && pl.user_id !== currentUserId && Boolean(pl.owner_username);
     const subtitleWithOwner = isOthersPlaylist ? `${subtitleText} · by ${pl.owner_username}` : subtitleText;
@@ -1173,6 +1174,7 @@ export const PlaylistsHubView: React.FC<PlaylistsHubViewProps> = ({
             <Copy className="w-3.5 h-3.5 text-[var(--text-secondary)] shrink-0" />
             <span>Duplicate</span>
           </button>
+          {!isVirtualPlaylist(menuState.playlist) && (
           <button
             type="button"
             onClick={() => {
@@ -1185,6 +1187,7 @@ export const PlaylistsHubView: React.FC<PlaylistsHubViewProps> = ({
             <FileDown className="w-3.5 h-3.5 text-[var(--accent)] shrink-0" />
             <span>Export as .m3u</span>
           </button>
+          )}
           <div className="my-1 border-t border-[var(--border-subtle)]" />
           <button
             type="button"

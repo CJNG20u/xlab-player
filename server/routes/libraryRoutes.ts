@@ -13,6 +13,16 @@ import {
   parseVisibility,
   replacePlaylistShares,
 } from '../playlistAccess.ts';
+import {
+  addStreamTracks,
+  copyStreamTracks,
+  getPlaylistCovers,
+  listStreamTracks,
+  MAX_STREAM_TRACKS_PER_REQUEST,
+  nextPlaylistPosition,
+  parsePlaylistKind,
+  parseStreamTrack,
+} from '../virtualPlaylists.ts';
 import {deviceHub} from '../deviceHub.ts';
 import {
   DuplicateResolveError,
@@ -619,9 +629,9 @@ libraryRouter.delete('/tracks/:id', requireAuth, async (req: AuthRequest, res) =
 libraryRouter.get('/playlists', requireAuth, (req: AuthRequest, res) => {
   const playlists = db
     .prepare(
-      `SELECT p.id, p.user_id, p.name, p.description, p.source, p.m3u_path, p.visibility, p.created_at, p.updated_at,
+      `SELECT p.id, p.user_id, p.name, p.description, p.source, p.kind, p.m3u_path, p.visibility, p.created_at, p.updated_at,
               u.username AS owner_username,
-              COUNT(pt.id) AS track_count
+              COUNT(pt.id) + (SELECT COUNT(*) FROM playlist_stream_tracks pst WHERE pst.playlist_id = p.id) AS track_count
        FROM playlists p
        LEFT JOIN users u ON u.id = p.user_id
        LEFT JOIN playlist_tracks pt ON pt.playlist_id = p.id
@@ -636,6 +646,7 @@ libraryRouter.get('/playlists', requireAuth, (req: AuthRequest, res) => {
     name: string;
     description: string;
     source: 'manual' | 'm3u';
+    kind: 'virtual' | 'local';
     m3u_path: string | null;
     visibility: 'private' | 'public';
     created_at: string;
@@ -644,17 +655,8 @@ libraryRouter.get('/playlists', requireAuth, (req: AuthRequest, res) => {
     track_count: number;
   }>;
 
-  const coversStmt = db.prepare(`
-    SELECT DISTINCT t.cover_file
-    FROM playlist_tracks pt
-    JOIN tracks t ON t.id = pt.track_id
-    WHERE pt.playlist_id = ? AND t.cover_file IS NOT NULL
-    ORDER BY pt.position ASC, pt.id ASC
-    LIMIT 4
-  `);
-
   const enriched = playlists.map((p) => {
-    const covers = (coversStmt.all(p.id) as Array<{cover_file: string}>).map((c) => c.cover_file);
+    const covers = getPlaylistCovers(db, p.id);
     const shared_with = canManagePlaylist(req.user!, p) ? getPlaylistShareIds(db, p.id) : undefined;
     return {...p, covers, ...(shared_with ? {shared_with} : {})};
   });
@@ -679,15 +681,21 @@ libraryRouter.post('/playlists', requireAuth, (req: AuthRequest, res) => {
   const name = String(req.body?.name || '').trim();
   const description = String(req.body?.description || '').trim();
   const visibility = parseVisibility(req.body?.visibility) ?? 'private';
+  // Virtual (streamed) is the default; local playlists download songs, so they need that permission.
+  const kind = parsePlaylistKind(req.body?.kind) ?? 'virtual';
 
   if (!name) {
     res.status(400).json({error: 'Playlist name is required'});
     return;
   }
+  if (kind === 'local' && req.user!.role !== 'admin' && !req.user!.can_download) {
+    res.status(403).json({error: 'Download permission is required for a local playlist'});
+    return;
+  }
 
   const info = db
-    .prepare('INSERT INTO playlists (user_id, name, description, visibility) VALUES (?, ?, ?, ?)')
-    .run(req.user!.id, name.slice(0, 100), description.slice(0, 300), visibility);
+    .prepare('INSERT INTO playlists (user_id, name, description, visibility, kind) VALUES (?, ?, ?, ?, ?)')
+    .run(req.user!.id, name.slice(0, 100), description.slice(0, 300), visibility, kind);
 
   const playlist = db
     .prepare('SELECT * FROM playlists WHERE id = ?')
@@ -705,9 +713,9 @@ libraryRouter.post('/playlists/:id/duplicate', requireAuth, (req: AuthRequest, r
     return;
   }
   const source = db
-    .prepare('SELECT id, user_id, name, description, visibility FROM playlists WHERE id = ?')
+    .prepare('SELECT id, user_id, name, description, visibility, kind FROM playlists WHERE id = ?')
     .get(sourceId) as
-    | {id: number; user_id: number; name: string; description: string | null; visibility: string | null}
+    | {id: number; user_id: number; name: string; description: string | null; visibility: string | null; kind: string}
     | undefined;
   if (!source || !canViewPlaylistWithShares(db, req.user!, source)) {
     res.status(404).json({error: 'Playlist not found'});
@@ -716,28 +724,28 @@ libraryRouter.post('/playlists/:id/duplicate', requireAuth, (req: AuthRequest, r
 
   const requestedName = typeof req.body?.name === 'string' ? req.body.name.replace(/[\r\n]/g, '').trim() : '';
   const name = (requestedName || `${source.name} (copy)`).slice(0, 100);
-  const sourceTrackIds = (
-    db
-      .prepare('SELECT track_id FROM playlist_tracks WHERE playlist_id = ? ORDER BY position ASC, id ASC')
-      .all(sourceId) as Array<{track_id: number}>
-  ).map((r) => r.track_id);
+  const sourceTracks = db
+    .prepare('SELECT track_id, position FROM playlist_tracks WHERE playlist_id = ? ORDER BY position ASC, id ASC')
+    .all(sourceId) as Array<{track_id: number; position: number}>;
 
   const copyTx = db.transaction(() => {
     const info = db
-      .prepare("INSERT INTO playlists (user_id, name, description, visibility, source) VALUES (?, ?, ?, 'private', 'manual')")
-      .run(req.user!.id, name, (source.description || '').slice(0, 300));
+      .prepare("INSERT INTO playlists (user_id, name, description, visibility, source, kind) VALUES (?, ?, ?, 'private', 'manual', ?)")
+      .run(req.user!.id, name, (source.description || '').slice(0, 300), source.kind);
     const newId = Number(info.lastInsertRowid);
     const insert = db.prepare('INSERT INTO playlist_tracks (playlist_id, track_id, position) VALUES (?, ?, ?)');
-    let position = 0;
+    // Positions are kept as they are, so library and streamed songs stay in the same order.
+    let copied = copyStreamTracks(db, sourceId, newId);
     let skipped = 0;
-    for (const trackId of sourceTrackIds) {
+    for (const {track_id: trackId, position} of sourceTracks) {
       if (!isTrackVisibleToUser(db, req.user!, trackId)) {
         skipped += 1;
         continue;
       }
-      insert.run(newId, trackId, position++);
+      insert.run(newId, trackId, position);
+      copied += 1;
     }
-    return {newId, copied: position, skipped};
+    return {newId, copied, skipped};
   });
   const {newId, copied, skipped} = copyTx();
 
@@ -782,12 +790,15 @@ libraryRouter.get('/playlists/:id', requireAuth, (req: AuthRequest, res) => {
     )
     .all(req.user!.id, playlistId) as Array<Record<string, unknown>>;
 
-  const tracks = rows.map((r) => ({...r, liked: Boolean(r.liked)})) as Array<
-    Record<string, unknown> & {cover_file?: string | null; liked: boolean}
+  const libraryTracks = rows.map((r) => ({...r, liked: Boolean(r.liked)})) as Array<
+    Record<string, unknown>
   >;
-  const covers = Array.from(
-    new Set(tracks.map((t) => t.cover_file ?? null).filter((c): c is string => Boolean(c)))
-  ).slice(0, 4);
+  const streamTracks = listStreamTracks(db, playlistId);
+  const tracks =
+    streamTracks.length === 0
+      ? libraryTracks
+      : [...libraryTracks, ...streamTracks].sort((a, b) => Number(a.position) - Number(b.position));
+  const covers = getPlaylistCovers(db, playlistId);
 
   const sharedWith = canManagePlaylist(req.user!, playlist as {user_id: number})
     ? getPlaylistShareIds(db, playlistId)
@@ -907,7 +918,7 @@ libraryRouter.put('/playlists/:id', requireAuth, async (req: AuthRequest, res) =
 
   const updated = db
     .prepare(
-      `SELECT p.id, p.user_id, p.name, p.description, p.source, p.m3u_path, p.visibility, p.created_at, p.updated_at,
+      `SELECT p.id, p.user_id, p.name, p.description, p.source, p.kind, p.m3u_path, p.visibility, p.created_at, p.updated_at,
               u.username AS owner_username
        FROM playlists p
        LEFT JOIN users u ON u.id = p.user_id
@@ -1133,18 +1144,26 @@ libraryRouter.post('/playlists/:id/tracks', requireAuth, async (req: AuthRequest
       ? [Number(req.body.trackId)]
       : [];
 
-  if (incomingIds.length === 0) {
-    res.status(400).json({error: 'No valid track IDs provided'});
+  const rawStreamTracks: unknown[] = Array.isArray(req.body?.streamTracks) ? req.body.streamTracks : [];
+  if (rawStreamTracks.length > MAX_STREAM_TRACKS_PER_REQUEST) {
+    res.status(400).json({error: `Add at most ${MAX_STREAM_TRACKS_PER_REQUEST} songs at a time`});
+    return;
+  }
+  const streamTracks = rawStreamTracks.map(parseStreamTrack).filter((t) => t !== null);
+
+  if (incomingIds.length === 0 && streamTracks.length === 0) {
+    res.status(400).json({error: 'No valid tracks provided'});
     return;
   }
 
   const playlist = db
-    .prepare('SELECT id, user_id, source, m3u_path, visibility FROM playlists WHERE id = ?')
+    .prepare('SELECT id, user_id, source, kind, m3u_path, visibility FROM playlists WHERE id = ?')
     .get(playlistId) as
     | {
         id: number;
         user_id: number;
         source: 'manual' | 'm3u';
+        kind: 'virtual' | 'local';
         m3u_path: string | null;
         visibility: string | null;
       }
@@ -1158,18 +1177,20 @@ libraryRouter.post('/playlists/:id/tracks', requireAuth, async (req: AuthRequest
     res.status(403).json({error: 'Not allowed to modify this playlist'});
     return;
   }
+  if (streamTracks.length > 0 && playlist.kind !== 'virtual') {
+    res.status(409).json({error: 'Online songs must be downloaded before they can go in a local playlist'});
+    return;
+  }
 
   const getTrackStmt = db.prepare(
     'SELECT id, rel_path, title, artist, duration FROM tracks WHERE id = ?'
   );
-  const maxPosRow = db
-    .prepare('SELECT COALESCE(MAX(position), -1) AS maxPos FROM playlist_tracks WHERE playlist_id = ?')
-    .get(playlistId) as {maxPos: number};
   const insertStmt = db.prepare(
     'INSERT INTO playlist_tracks (playlist_id, track_id, position) VALUES (?, ?, ?)'
   );
 
-  let nextPos = maxPosRow.maxPos + 1;
+  let nextPos = nextPlaylistPosition(db, playlistId);
+  let addedStreamCount = 0;
   const addedTracks: Array<{
     id: number;
     rel_path: string;
@@ -1187,19 +1208,20 @@ libraryRouter.post('/playlists/:id/tracks', requireAuth, async (req: AuthRequest
       insertStmt.run(playlistId, trackRow.id, nextPos++);
       addedTracks.push(trackRow);
     }
-    if (addedTracks.length > 0) {
+    addedStreamCount = addStreamTracks(db, playlistId, streamTracks);
+    if (addedTracks.length + addedStreamCount > 0) {
       db.prepare("UPDATE playlists SET updated_at = datetime('now') WHERE id = ?").run(playlistId);
     }
   });
   addTx();
 
-  if (addedTracks.length === 0) {
+  if (addedTracks.length === 0 && streamTracks.length === 0) {
     res.status(404).json({error: 'Track not found'});
     return;
   }
 
   let m3uUpdated = false;
-  if (playlist.source === 'm3u' && playlist.m3u_path) {
+  if (playlist.source === 'm3u' && playlist.m3u_path && addedTracks.length > 0) {
     try {
       m3uUpdated = await appendTracksToM3uFile(playlist.m3u_path, addedTracks);
     } catch (err) {
@@ -1211,20 +1233,25 @@ libraryRouter.post('/playlists/:id/tracks', requireAuth, async (req: AuthRequest
     }
   }
 
-  res.status(201).json({ok: true, addedCount: addedTracks.length, m3uUpdated});
+  res.status(201).json({ok: true, addedCount: addedTracks.length + addedStreamCount, m3uUpdated});
 });
 
 // Export any playlist as a standard .m3u8 file inside <Active_Music_Mount>/Playlists/
 libraryRouter.post('/playlists/:id/export-m3u', requireAuth, async (req: AuthRequest, res) => {
   const playlistId = Number(req.params.id);
   const playlist = db
-    .prepare('SELECT id, name, user_id, visibility FROM playlists WHERE id = ?')
+    .prepare('SELECT id, name, user_id, visibility, kind FROM playlists WHERE id = ?')
     .get(playlistId) as
-    | {id: number; name: string; user_id: number; visibility: string | null}
+    | {id: number; name: string; user_id: number; visibility: string | null; kind: string}
     | undefined;
 
   if (!playlist || !canViewPlaylistWithShares(db, req.user!, playlist)) {
     res.status(404).json({error: 'Playlist not found'});
+    return;
+  }
+
+  if (playlist.kind === 'virtual') {
+    res.status(400).json({error: 'Virtual playlists stream online, so they cannot be exported as .m3u files'});
     return;
   }
 
@@ -1278,6 +1305,28 @@ libraryRouter.post('/playlists/:id/export-m3u', requireAuth, async (req: AuthReq
       error: `Failed to export .m3u8 file: ${err instanceof Error ? err.message : String(err)}`,
     });
   }
+});
+
+// Removes one streamed song from a virtual playlist.
+libraryRouter.delete('/playlists/:id/stream-tracks/:itemId', requireAuth, (req: AuthRequest, res) => {
+  const playlistId = Number(req.params.id);
+  const playlist = db
+    .prepare('SELECT id, user_id, visibility FROM playlists WHERE id = ?')
+    .get(playlistId) as {id: number; user_id: number; visibility: string | null} | undefined;
+  if (!playlist || !canViewPlaylistWithShares(db, req.user!, playlist)) {
+    res.status(404).json({error: 'Playlist not found'});
+    return;
+  }
+  if (!canManagePlaylist(req.user!, playlist)) {
+    res.status(403).json({error: 'Not allowed to modify this playlist'});
+    return;
+  }
+  db.prepare('DELETE FROM playlist_stream_tracks WHERE id = ? AND playlist_id = ?').run(
+    Number(req.params.itemId),
+    playlistId
+  );
+  db.prepare("UPDATE playlists SET updated_at = datetime('now') WHERE id = ?").run(playlistId);
+  res.json({ok: true});
 });
 
 libraryRouter.delete(

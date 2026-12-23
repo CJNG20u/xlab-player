@@ -26,6 +26,7 @@ import {
   isValidYouTubeVideoId,
   prefetchYouTubeStreams,
 } from '../lib/api';
+import {addStreamTracksToPlaylist} from '../lib/playlistTracks';
 import {useBackClose} from '../lib/backStack';
 import {
   cancelYouTubePlaylistJob,
@@ -1239,7 +1240,7 @@ export const CatalogDetailView: React.FC<CatalogDetailViewProps> = ({
   }, [activeYouTubePlaylistJob, bumpLibraryRefresh, cancellingJobId, onFlashToast]);
 
   const handleSaveAsXlabPlaylist = useCallback(async () => {
-    if (!canDownload || !ytPlaylist || ytPlaylist.tracks.length === 0) return;
+    if (!ytPlaylist || ytPlaylist.tracks.length === 0) return;
     if (playlistSaveState?.playlistId === ytPlaylist.playlistId && playlistSaveState.active) {
       return;
     }
@@ -1262,6 +1263,7 @@ export const CatalogDetailView: React.FC<CatalogDetailViewProps> = ({
           description: ytPlaylist.channel
             ? `Saved from YouTube · ${ytPlaylist.channel}`.slice(0, 300)
             : 'Saved from YouTube',
+          kind: 'virtual',
         }),
       });
       const createdPlaylistId = created.playlist?.id;
@@ -1270,35 +1272,11 @@ export const CatalogDetailView: React.FC<CatalogDetailViewProps> = ({
       }
       bumpLibraryRefresh();
 
-      let addedCount = 0;
-      for (const item of ytPlaylist.tracks) {
-        if (playlistSaveCancelRef.current) return;
-        const playerTrack = youtubePlaylistTrackToPlayerTrack(item, ytPlaylist.title);
-        const res = await saveYouTubeTrackToLibrary(playerTrack, 'm4a');
-        if (playlistSaveCancelRef.current) return;
-
-        const libraryTrackId = res.track?.id;
-        if (res.ok && typeof libraryTrackId === 'number' && Number.isFinite(libraryTrackId)) {
-          try {
-            await apiFetch(`/api/playlists/${createdPlaylistId}/tracks`, {
-              method: 'POST',
-              body: JSON.stringify({trackIds: [libraryTrackId]}),
-            });
-            addedCount += 1;
-          } catch {
-            // Continue saving remaining tracks
-          }
-        }
-
-        if (playlistSaveCancelRef.current) return;
-        setPlaylistSaveState({
-          playlistId: ytPlaylist.playlistId,
-          active: true,
-          done: false,
-          saved: addedCount,
-          total,
-        });
-      }
+      // Streamed, not downloaded. "Download playlist" is the option that saves files on the server.
+      const addedCount = await addStreamTracksToPlaylist(
+        createdPlaylistId,
+        ytPlaylist.tracks.map((item) => youtubePlaylistTrackToPlayerTrack(item, ytPlaylist.title))
+      );
 
       if (playlistSaveCancelRef.current) return;
       bumpLibraryRefresh();
@@ -1312,7 +1290,7 @@ export const CatalogDetailView: React.FC<CatalogDetailViewProps> = ({
       onFlashToast(
         addedCount > 0
           ? `Saved "${ytPlaylist.title}" (${addedCount} of ${total} tracks)`
-          : `Created "${ytPlaylist.title}", but no tracks could be downloaded`
+          : `Created "${ytPlaylist.title}", but no tracks could be added`
       );
     } catch (err) {
       if (playlistSaveCancelRef.current) return;
@@ -1321,10 +1299,8 @@ export const CatalogDetailView: React.FC<CatalogDetailViewProps> = ({
     }
   }, [
     bumpLibraryRefresh,
-    canDownload,
     onFlashToast,
     playlistSaveState,
-    saveYouTubeTrackToLibrary,
     ytPlaylist,
   ]);
 
@@ -2249,7 +2225,6 @@ export const CatalogDetailView: React.FC<CatalogDetailViewProps> = ({
                         <span>Shuffle</span>
                       </button>
 
-                      {canDownload && (
                         <button
                           type="button"
                           disabled={
@@ -2269,7 +2244,7 @@ export const CatalogDetailView: React.FC<CatalogDetailViewProps> = ({
                             <>
                               <Loader2 className="w-4 h-4 animate-spin" />
                               <span className="tabular-nums">
-                                Saving {playlistSaveState.saved}/{playlistSaveState.total}...
+                                Saving...
                               </span>
                             </>
                           ) : playlistSaveState?.playlistId === ytPlaylist.playlistId &&
@@ -2285,7 +2260,6 @@ export const CatalogDetailView: React.FC<CatalogDetailViewProps> = ({
                             </>
                           )}
                         </button>
-                      )}
 
                       {activeYouTubePlaylistJob ? (
                         <div className="inline-flex min-h-[44px] items-center gap-2 rounded-full border border-[var(--accent)] bg-[var(--accent-soft)] pl-4 pr-2 py-1.5 text-sm font-semibold text-[var(--accent)] whitespace-nowrap">

@@ -2,6 +2,7 @@ import {ListMusic, Loader2, Plus, X} from 'lucide-react';
 import React, {useState} from 'react';
 import {apiFetch} from '../lib/api';
 import {useBackClose} from '../lib/backStack';
+import {isVirtualPlaylist} from '../lib/playlistTracks';
 import type {Playlist} from '../types';
 import {PlaylistMosaic} from './AlbumArt';
 
@@ -186,6 +187,8 @@ export const AddToPlaylistModal: React.FC<AddToPlaylistModalProps> = ({
                   </div>
                   <p className="text-xs text-[var(--text-secondary)] font-mono tabular-nums">
                     {pl.track_count} {pl.track_count === 1 ? 'track' : 'tracks'}
+                    {/* onPick means an online song: say whether it will be streamed or downloaded */}
+                    {onPick && (isVirtualPlaylist(pl) ? ' · Streams' : ' · Downloads the song')}
                   </p>
                 </div>
                 {busyId === pl.id && (

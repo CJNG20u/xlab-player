@@ -11,6 +11,7 @@ import {
   type SubsonicEnvelope,
   type SubsonicErrorCode,
 } from '../subsonic/format.ts';
+import {nextPlaylistPosition} from '../virtualPlaylists.ts';
 import {parseId, playlistId as playlistIdString} from '../subsonic/ids.ts';
 import {
   IGNORED_ARTICLES_TEXT,
@@ -250,10 +251,7 @@ function starTrackIds(ctx: Ctx, remove: boolean): void {
 }
 
 function addTracksToPlaylist(ctx: Ctx, playlistId: number, ids: string[]): void {
-  const row = db
-    .prepare('SELECT COALESCE(MAX(position), -1) AS m FROM playlist_tracks WHERE playlist_id = ?')
-    .get(playlistId) as {m: number};
-  let position = row.m + 1;
+  let position = nextPlaylistPosition(db, playlistId);
   const insert = db.prepare('INSERT INTO playlist_tracks (playlist_id, track_id, position) VALUES (?, ?, ?)');
   for (const raw of ids) {
     const p = parseId(raw);

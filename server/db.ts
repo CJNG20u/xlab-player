@@ -3,6 +3,7 @@ import Database from 'better-sqlite3';
 import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
+import {PLAYLIST_STREAM_TRACKS_SCHEMA} from './virtualPlaylists.ts';
 
 export const ROOT_DIR = process.cwd();
 export const DATA_DIR = process.env.DATA_DIR?.trim()
@@ -307,6 +308,12 @@ if (!playlistColNames.has('m3u_path')) {
 if (!playlistColNames.has('visibility')) {
   db.exec("ALTER TABLE playlists ADD COLUMN visibility TEXT NOT NULL DEFAULT 'private'");
 }
+// Virtual playlists stream their songs; local playlists hold downloaded library songs. Playlists that
+// exist at upgrade time, .m3u imports and playlist downloads stay local.
+if (!playlistColNames.has('kind')) {
+  db.exec("ALTER TABLE playlists ADD COLUMN kind TEXT NOT NULL DEFAULT 'local'");
+}
+db.exec(PLAYLIST_STREAM_TRACKS_SCHEMA);
 // Per-user library limit. full_library=1 lets a listener browse every track; 0 limits them to
 // tracks in public/own playlists plus tracks they liked, downloaded or uploaded.
 // Users that exist at upgrade time keep full access so nothing changes until the admin turns it off.

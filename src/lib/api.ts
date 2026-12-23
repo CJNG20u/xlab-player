@@ -102,6 +102,8 @@ export function getTrackStreamUrl(
 
 export function getCoverUrl(coverFile: string | null | undefined): string | null {
   if (!coverFile) return null;
+  // Virtual playlist covers are artwork URLs rather than extracted cover files
+  if (coverFile.startsWith('https://')) return coverFile;
   return `/api/covers/${encodeURIComponent(coverFile)}`;
 }
 

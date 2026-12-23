@@ -5,13 +5,13 @@ import {
   Download,
   Heart,
   ListMusic,
-  ListPlus,
   Loader2,
   Mic2,
   MonitorSpeaker,
   Music2,
   Pause,
   Play,
+  Plus,
   Radio,
   Repeat,
   Repeat1,
@@ -40,6 +40,7 @@ import {
   parseLrc,
 } from '../lib/api';
 import {usePlaybackTime} from '../lib/playbackClock';
+import {addStreamTracksToPlaylist, isVirtualPlaylist} from '../lib/playlistTracks';
 import {useRemoteControl} from '../lib/remoteControl';
 import {useScrollReady} from '../lib/scrollHistory';
 import type {Playlist, RepeatMode, Track} from '../types';
@@ -338,7 +339,7 @@ export const NowPlayingPage: React.FC = () => {
   const handleOpenPlaylistPicker = useCallback(() => {
     if (isRemoteActive || !currentTrack) return;
     if (currentTrack.isYouTubeStream) {
-      if (!canDownload || offline) return;
+      if (offline) return;
       const keys = getTrackPlaylistActionKeys(currentTrack);
       if (keys.some((k) => pendingPlaylistAddKeys.has(k))) return;
     } else if (typeof currentTrack.id !== 'number') {
@@ -349,13 +350,26 @@ export const NowPlayingPage: React.FC = () => {
       void loadPlaylistsForModal();
     }
   }, [
-    canDownload,
     currentTrack,
     isRemoteActive,
     libraryRefreshVersion,
     loadPlaylistsForModal,
     offline,
   ]);
+
+  // Online songs can go in any virtual playlist the user can edit, and in local ones only when the
+  // user may download.
+  const pickerPlaylists = useMemo(
+    () =>
+      pickerTrack?.isYouTubeStream
+        ? playlists.filter(
+            (pl) =>
+              (user?.role === 'admin' || pl.user_id === user?.id) &&
+              (canDownload || isVirtualPlaylist(pl))
+          )
+        : playlists,
+    [canDownload, pickerTrack, playlists, user?.id, user?.role]
+  );
 
   const handleLibraryPlaylistSuccess = useCallback(
     (message: string, createdPlaylist?: Playlist) => {
@@ -385,10 +399,22 @@ export const NowPlayingPage: React.FC = () => {
 
       for (const k of actionKeys) pendingPlaylistAddKeys.add(k);
       notifyPendingPlaylistAddListeners();
-      flashToast(`Downloading and adding to ${pickedPlaylist.name}...`);
+      const isVirtual = isVirtualPlaylist(pickedPlaylist);
+      if (!isVirtual) flashToast(`Downloading and adding to ${pickedPlaylist.name}...`);
 
       void (async () => {
         try {
+          if (isVirtual) {
+            const added = await addStreamTracksToPlaylist(pickedPlaylist.id, [capturedTrack]);
+            bumpLibraryRefresh();
+            if (isMountedRef.current) {
+              void loadPlaylistsForModal();
+              flashToast(
+                added > 0 ? `Added to ${pickedPlaylist.name}` : `Already in ${pickedPlaylist.name}`
+              );
+            }
+            return;
+          }
           const res = await saveYouTubeTrackToLibrary(capturedTrack);
           const libraryTrackId = res.track?.id;
           if (!res.ok || typeof libraryTrackId !== 'number' || !Number.isFinite(libraryTrackId)) {
@@ -732,7 +758,7 @@ export const NowPlayingPage: React.FC = () => {
               ? [pickerTrack.id]
               : []
           }
-          playlists={playlists}
+          playlists={pickerPlaylists}
           onClose={() => setPickerTrack(null)}
           onPick={pickerTrack?.isYouTubeStream ? handlePickYouTubePlaylist : undefined}
           onSuccess={handleLibraryPlaylistSuccess}
@@ -855,7 +881,7 @@ export const NowPlayingPage: React.FC = () => {
               ? [pickerTrack.id]
               : []
           }
-          playlists={playlists}
+          playlists={pickerPlaylists}
           onClose={() => setPickerTrack(null)}
           onPick={pickerTrack?.isYouTubeStream ? handlePickYouTubePlaylist : undefined}
           onSuccess={handleLibraryPlaylistSuccess}
@@ -1218,8 +1244,9 @@ export const NowPlayingPage: React.FC = () => {
 
             {!isRemoteActive && currentTrack ? (
               isYouTubeTrack ? (
-                canDownload && !offline ? (
+                !offline ? (
                   <div className="flex items-center gap-2 shrink-0">
+                    {canDownload && (
                     <button
                       type="button"
                       disabled={ytSaveStatus === 'saving'}
@@ -1240,6 +1267,7 @@ export const NowPlayingPage: React.FC = () => {
                         <Download className="w-4 h-4" />
                       )}
                     </button>
+                    )}
                     <button
                       type="button"
                       disabled={isAddingCurrentToPlaylist}
@@ -1251,7 +1279,7 @@ export const NowPlayingPage: React.FC = () => {
                       {isAddingCurrentToPlaylist ? (
                         <Loader2 className="w-4 h-4 animate-spin" />
                       ) : (
-                        <ListPlus className="w-4 h-4" />
+                        <Plus className="w-5 h-5" />
                       )}
                     </button>
                   </div>
@@ -1278,7 +1306,7 @@ export const NowPlayingPage: React.FC = () => {
                       title="Add to playlist"
                       aria-label="Add to playlist"
                     >
-                      <ListPlus className="w-6 h-6" />
+                      <Plus className="w-6 h-6" />
                     </button>
                   )}
                 </div>
@@ -1383,7 +1411,7 @@ export const NowPlayingPage: React.FC = () => {
             ? [pickerTrack.id]
             : []
         }
-        playlists={playlists}
+        playlists={pickerPlaylists}
         onClose={() => setPickerTrack(null)}
         onPick={pickerTrack?.isYouTubeStream ? handlePickYouTubePlaylist : undefined}
         onSuccess={handleLibraryPlaylistSuccess}

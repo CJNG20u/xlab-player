@@ -746,6 +746,7 @@ function mergeSingleCopyInTransaction(
   const updatePlaylistRowTrackStmt = database.prepare(
     'UPDATE playlist_tracks SET track_id = ? WHERE id = ?'
   );
+  const getPlaylistStmt = database.prepare('SELECT * FROM playlists WHERE id = ?');
   const deletePlaylistRowStmt = database.prepare('DELETE FROM playlist_tracks WHERE id = ?');
   const updatePlaylistRowPositionStmt = database.prepare(
     'UPDATE playlist_tracks SET position = ? WHERE id = ?'
@@ -781,8 +782,13 @@ function mergeSingleCopyInTransaction(
       }
     }
 
-    for (let pos = 0; pos < survivingRowIds.length; pos++) {
-      updatePlaylistRowPositionStmt.run(pos, survivingRowIds[pos]);
+    // Virtual playlists share positions with their streamed songs, so renumbering only the library
+    // rows would reorder them. Gaps left by a collapsed duplicate are harmless.
+    const playlistRow = getPlaylistStmt.get(playlistId) as {kind?: string} | undefined;
+    if (playlistRow?.kind !== 'virtual') {
+      for (let pos = 0; pos < survivingRowIds.length; pos++) {
+        updatePlaylistRowPositionStmt.run(pos, survivingRowIds[pos]);
+      }
     }
     touchPlaylistStmt.run(playlistId);
     playlistsUpdated += 1;

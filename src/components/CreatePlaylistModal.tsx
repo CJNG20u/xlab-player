@@ -1,8 +1,10 @@
 import {X} from 'lucide-react';
 import React, {useState} from 'react';
+import {useAuth} from '../context/AuthContext';
 import {apiFetch} from '../lib/api';
 import {useBackClose} from '../lib/backStack';
 import type {Playlist} from '../types';
+import {PlaylistKindField, type PlaylistKind} from './PlaylistKindField';
 import {PlaylistSharePicker} from './PlaylistSharePicker';
 import {PlaylistVisibilityField, type PlaylistVisibility} from './PlaylistVisibilityField';
 
@@ -17,6 +19,9 @@ export const CreatePlaylistModal: React.FC<CreatePlaylistModalProps> = ({
   onClose,
   onCreated,
 }) => {
+  const {user} = useAuth();
+  const canDownload = Boolean(user?.can_download || user?.role === 'admin');
+  const [kind, setKind] = useState<PlaylistKind>('virtual');
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [visibility, setVisibility] = useState<PlaylistVisibility>('private');
@@ -36,7 +41,7 @@ export const CreatePlaylistModal: React.FC<CreatePlaylistModalProps> = ({
     try {
       const res = await apiFetch<{playlist: Playlist}>('/api/playlists', {
         method: 'POST',
-        body: JSON.stringify({name: name.trim(), description: description.trim(), visibility}),
+        body: JSON.stringify({name: name.trim(), description: description.trim(), visibility, kind}),
       });
       let savedShares: number[] = [];
       if (visibility === 'private' && sharedWith.length > 0) {
@@ -49,6 +54,7 @@ export const CreatePlaylistModal: React.FC<CreatePlaylistModalProps> = ({
       setName('');
       setDescription('');
       setVisibility('private');
+      setKind('virtual');
       setSharedWith([]);
       onCreated({...res.playlist, track_count: 0, covers: [], shared_with: savedShares});
       onClose();
@@ -61,7 +67,7 @@ export const CreatePlaylistModal: React.FC<CreatePlaylistModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-xs">
-      <div className="w-full max-w-md rounded-2xl bg-[var(--bg-secondary)] border border-[var(--border-subtle)] p-6 shadow-2xl">
+      <div className="w-full max-w-md max-h-full overflow-y-auto rounded-2xl bg-[var(--bg-secondary)] border border-[var(--border-subtle)] p-6 shadow-2xl">
         <div className="flex items-center justify-between mb-5">
           <h2 className="font-display text-xl font-bold text-[var(--text-primary)]">Create Playlist</h2>
           <button
@@ -106,6 +112,15 @@ export const CreatePlaylistModal: React.FC<CreatePlaylistModalProps> = ({
               className="w-full rounded-md bg-[var(--bg-input)] px-3.5 py-2.5 text-sm text-[var(--text-primary)] placeholder-[var(--text-muted)] border border-[var(--border-subtle)] focus:border-[var(--accent)] focus:outline-none resize-none"
             />
           </div>
+
+          {canDownload && (
+            <PlaylistKindField
+              idPrefix="create-playlist-kind"
+              value={kind}
+              onChange={setKind}
+              disabled={submitting}
+            />
+          )}
 
           <PlaylistVisibilityField
             idPrefix="create-playlist"

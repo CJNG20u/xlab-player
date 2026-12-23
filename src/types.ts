@@ -55,6 +55,8 @@ export interface Track {
   queueSource?: 'autoplay' | 'radio';
   sourcePool?: 'related' | 'discovery' | 'local';
   recommendation?: TrackRecommendation;
+  /** Row id of a streamed song inside a virtual playlist. */
+  playlist_stream_id?: number;
 }
 
 export interface Playlist {
@@ -63,6 +65,8 @@ export interface Playlist {
   name: string;
   description: string;
   source?: 'manual' | 'm3u';
+  /** virtual = online songs are streamed; local = online songs are downloaded to the server first. */
+  kind?: 'virtual' | 'local';
   m3u_path?: string | null;
   /** private = only the owner and admins can see it; public = every signed-in user can see it. */
   visibility?: 'private' | 'public';

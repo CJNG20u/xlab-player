@@ -45,6 +45,8 @@ Synced .lrc & Embedded Lyrics: Reads sidecar .lrc files live alongside embedded 
 
 Navigation & Library Organization: Primary navigation across **Home** (personalized recommendations, new releases, and search), **Library** (Playlists, Artists, Albums, Songs, Downloaded, Liked, and Cached tracks), and **Settings**.
 
+Virtual Playlists: Playlists are virtual by default. Online songs are streamed, not downloaded, so every user can build their own playlists without using library space on the server (see **Virtual and local playlists** below).
+
 Playlists & .m3u / .m3u8 Sync: Create and manage playlists inside Library, auto-import .m3u/.m3u8 playlists from your music library, and export any playlist back to <MUSIC_DIR>/Playlists/.
 
 Installable PWA with MediaSession Controls: Responsive desktop and mobile web app with offline shell caching and native lock-screen, Bluetooth, and CarPlay/Android Auto playback controls.
@@ -258,6 +260,15 @@ sudo systemctl status xlabplayer
 1. Open `http://<your-server-ip>:3000` in your browser. On first boot with an empty database, `xlabplayer` displays the initial setup screen to create your **Admin** account.
 2. Navigate to **Settings** to verify your **Music Directory** (defaults to `/music` in Docker or `MUSIC_DIR` from `.env`), inspect mount health/permissions, and run **Scan Library** to index tracks and `.m3u`/`.m3u8` playlists.
 3. *(Optional)* In **Settings**, create additional **Listener** accounts, toggle per-user download permissions, or upload a Netscape-format `cookies.txt` file for authorized authenticated access to supported sources.
+
+### Virtual and local playlists
+
+- **Virtual (default):** adding an online song saves only its details, and the song streams each time it plays. Every user can make virtual playlists, including listeners without the download permission. Songs already in the library can be added too.
+- **Local:** adding an online song downloads it to the music folder first, as before. The choice appears when creating a playlist and only for users with the download permission.
+- **Adding songs:** tap **+** on Now Playing, then pick a playlist or type a name to make a new one (new ones are virtual).
+- **Save as playlist** on an online playlist makes a virtual copy; **Download playlist** saves the files.
+- Playlists that existed before this version, `.m3u` imports and playlists made in Subsonic apps are local.
+- Streamed songs need a connection, are not included in `.m3u` exports and do not show in Subsonic apps. Playback still uses the temporary audio cache, which is capped by `AUDIO_CACHE_MB`.
 
 ### Playlist privacy
 

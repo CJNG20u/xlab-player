@@ -943,7 +943,7 @@ const AppShellInner: React.FC = () => {
                           ) : currentYtSaveStatus === 'saved' ? (
                             <Check className="w-4 h-4 stroke-[2.5]" />
                           ) : (
-                            <Plus className="w-4 h-4 stroke-[2.5]" />
+                            <Download className="w-4 h-4" />
                           )}
                         </button>
                       ) : null
@@ -1224,7 +1224,7 @@ const AppShellInner: React.FC = () => {
                       ) : currentYtSaveStatus === 'saved' ? (
                         <Check className="w-4 h-4 stroke-[2.5]" />
                       ) : (
-                        <Plus className="w-4 h-4 stroke-[2.5]" />
+                        <Download className="w-4 h-4" />
                       )}
                     </button>
                   ) : null
@@ -1522,7 +1522,7 @@ const AppShellInner: React.FC = () => {
                     ) : currentYtSaveStatus === 'saved' ? (
                       <Check className="w-5 h-5 stroke-[2.5]" />
                     ) : (
-                      <Plus className="w-5 h-5 stroke-[2.5]" />
+                      <Download className="w-5 h-5" />
                     )}
                   </button>
                 ) : null

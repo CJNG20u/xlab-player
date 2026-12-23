@@ -482,6 +482,10 @@ export const MobileNowPlayingView: React.FC<MobileNowPlayingViewProps> = ({
 
   const showSaveAsPrimary =
     !isRemoteActive && Boolean(currentTrack) && isYouTubeTrack && canDownload && !offline;
+  const canAddToPlaylist =
+    !isRemoteActive &&
+    Boolean(currentTrack) &&
+    (isYouTubeTrack ? !offline : typeof currentTrack?.id === 'number');
   const showLikeAsPrimary = !isRemoteActive && Boolean(currentTrack) && !isYouTubeTrack;
 
   // Reactive prefers-reduced-motion tracking for lyrics blur, pill motion & scroll easing
@@ -746,7 +750,7 @@ export const MobileNowPlayingView: React.FC<MobileNowPlayingViewProps> = ({
               )}
             </span>
           </button>
-        ) : (
+        ) : canAddToPlaylist ? null : (
           <button
             type="button"
             disabled
@@ -755,6 +759,24 @@ export const MobileNowPlayingView: React.FC<MobileNowPlayingViewProps> = ({
           >
             <span className={`${glassCircleBase} ${inactiveText}`}>
               <Heart className="w-5 h-5" />
+            </span>
+          </button>
+        )}
+
+        {canAddToPlaylist && (
+          <button
+            type="button"
+            disabled={isAddingCurrentToPlaylist}
+            onClick={onOpenPlaylistPicker}
+            className="flex h-11 w-11 items-center justify-center rounded-full active:scale-95 transition-transform disabled:opacity-60"
+            aria-label="Add to playlist"
+          >
+            <span className={`${glassCircleBase} ${inactiveText}`}>
+              {isAddingCurrentToPlaylist ? (
+                <Loader2 className="w-[18px] h-[18px] animate-spin" />
+              ) : (
+                <Plus className="w-5 h-5" />
+              )}
             </span>
           </button>
         )}
@@ -1504,10 +1526,7 @@ export const MobileNowPlayingView: React.FC<MobileNowPlayingViewProps> = ({
                 </button>
               )}
 
-              {!isRemoteActive &&
-                currentTrack &&
-                ((!isYouTubeTrack && typeof currentTrack.id === 'number') ||
-                  (isYouTubeTrack && canDownload && !offline)) && (
+              {canAddToPlaylist && (
                   <button
                     type="button"
                     disabled={isAddingCurrentToPlaylist}

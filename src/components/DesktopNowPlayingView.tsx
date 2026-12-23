@@ -5,12 +5,12 @@ import {
   Download,
   Heart,
   ListMusic,
-  ListPlus,
   Loader2,
   Mic2,
   MonitorSpeaker,
   Music2,
   PanelLeftOpen,
+  Plus,
   Radio,
 } from 'lucide-react';
 import React, {useEffect, useRef, useState} from 'react';
@@ -292,8 +292,9 @@ export const DesktopNowPlayingView: React.FC<DesktopNowPlayingViewProps> = ({
 
               {!isRemoteActive && currentTrack && (
                 isYouTubeTrack ? (
-                  canDownload && !offline ? (
+                  !offline ? (
                     <>
+                      {canDownload && (
                       <button
                         type="button"
                         disabled={ytSaveStatus === 'saving'}
@@ -314,6 +315,7 @@ export const DesktopNowPlayingView: React.FC<DesktopNowPlayingViewProps> = ({
                           <Download className="w-4 h-4" />
                         )}
                       </button>
+                      )}
                       <button
                         type="button"
                         disabled={isAddingCurrentToPlaylist}
@@ -325,7 +327,7 @@ export const DesktopNowPlayingView: React.FC<DesktopNowPlayingViewProps> = ({
                         {isAddingCurrentToPlaylist ? (
                           <Loader2 className="w-4 h-4 animate-spin" />
                         ) : (
-                          <ListPlus className="w-4 h-4" />
+                          <Plus className="w-5 h-5" />
                         )}
                       </button>
                     </>
@@ -351,7 +353,7 @@ export const DesktopNowPlayingView: React.FC<DesktopNowPlayingViewProps> = ({
                         title="Add to playlist"
                         aria-label="Add to playlist"
                       >
-                        <ListPlus className="w-4 h-4" />
+                        <Plus className="w-5 h-5" />
                       </button>
                     )}
                   </>

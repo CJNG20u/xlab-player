@@ -23,7 +23,8 @@ import {useLayoutMode} from '../hooks/useLayoutMode';
 import {useOfflineLibrary} from '../hooks/useOfflineLibrary';
 import {useOnlineStatus} from '../hooks/useOnlineStatus';
 import {apiFetch, formatDuration} from '../lib/api';
-import type {Playlist, Track} from '../types';
+import {addStreamTracksToPlaylist, isVirtualPlaylist} from '../lib/playlistTracks';
+import type {Playlist, Track, TrackId} from '../types';
 import {AlbumArt} from './AlbumArt';
 import {ConfirmDeleteModal} from './ConfirmDeleteModal';
 
@@ -38,6 +39,7 @@ function formatDisplayTrackTitle(title: string): string {
 interface TrackTableRowProps {
   index: number;
   totalCount: number;
+  trackId: TrackId;
   numericId: number | null;
   title: string;
   artist: string;
@@ -73,7 +75,7 @@ interface TrackTableRowProps {
   onClearLongPress: () => void;
   onRowClick: (numericId: number | null) => void;
   onRowDoubleClick: (index: number) => void;
-  onRowContextMenu: (e: React.MouseEvent, numericId: number | null) => void;
+  onRowContextMenu: (e: React.MouseEvent, trackId: TrackId) => void;
   onToggleSelectRow: (numericId: number | null) => void;
   onDesktopPlayToggle: (index: number, isActive: boolean) => void;
   onCoverClick: (
@@ -86,19 +88,20 @@ interface TrackTableRowProps {
   onArtistClickRow: (artist: string) => void;
   onToggleOfflineRow: (index: number, closeMenu: boolean) => void;
   onToggleLikeRow: (numericId: number | null) => void;
-  onToggleMenuRow: (numericId: number | null, isMenuOpen: boolean) => void;
+  onToggleMenuRow: (trackId: TrackId, isMenuOpen: boolean) => void;
   onPlayNextRow: (index: number) => void;
   onAddToQueueRow: (index: number) => void;
   onStartRadioRow: (index: number) => void;
   onTogglePlaylistSubmenu: () => void;
-  onAddToPlaylistRow: (targetPlaylistId: number, numericId: number | null, pName: string) => void;
-  onRemoveFromPlaylistRow: (numericId: number | null) => void;
+  onAddToPlaylistRow: (target: Playlist, index: number) => void;
+  onRemoveFromPlaylistRow: (index: number) => void;
   onRequestDeleteRow: (index: number) => void;
 }
 
 const TrackTableRow = React.memo<TrackTableRowProps>(function TrackTableRow({
   index,
   totalCount,
+  trackId,
   numericId,
   title,
   artist,
@@ -186,7 +189,7 @@ const TrackTableRow = React.memo<TrackTableRowProps>(function TrackTableRow({
       onTouchCancel={onClearLongPress}
       onClick={() => onRowClick(numericId)}
       onDoubleClick={() => onRowDoubleClick(index)}
-      onContextMenu={isDesktop ? (e) => onRowContextMenu(e, numericId) : undefined}
+      onContextMenu={isDesktop ? (e) => onRowContextMenu(e, trackId) : undefined}
     >
       {/* Index / Play button OR Checkbox (Desktop) */}
       <div className="hidden md:flex items-center justify-center">
@@ -309,7 +312,7 @@ const TrackTableRow = React.memo<TrackTableRowProps>(function TrackTableRow({
 
       {/* Offline Cache + Like + Duration */}
       <div className="flex items-center justify-end gap-1.5 md:gap-2">
-        {!selectionMode && (
+        {!selectionMode && numericId !== null && (
           <button
             type="button"
             disabled={isDownloadingOffline || (!isCached && offline)}
@@ -349,7 +352,7 @@ const TrackTableRow = React.memo<TrackTableRowProps>(function TrackTableRow({
           </button>
         )}
 
-        {!selectionMode && !offline && (
+        {!selectionMode && !offline && numericId !== null && (
           <button
             type="button"
             onClick={(e) => {
@@ -376,7 +379,7 @@ const TrackTableRow = React.memo<TrackTableRowProps>(function TrackTableRow({
             type="button"
             onClick={(e) => {
               e.stopPropagation();
-              onToggleMenuRow(numericId, isMenuOpen);
+              onToggleMenuRow(trackId, isMenuOpen);
             }}
             className="md:hidden flex h-9 w-9 items-center justify-center rounded-full text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
             aria-label="Track options"
@@ -393,7 +396,7 @@ const TrackTableRow = React.memo<TrackTableRowProps>(function TrackTableRow({
             type="button"
             onClick={(e) => {
               e.stopPropagation();
-              onToggleMenuRow(numericId, isMenuOpen);
+              onToggleMenuRow(trackId, isMenuOpen);
             }}
             className="flex h-8 w-8 items-center justify-center rounded-full text-[var(--text-secondary)] opacity-0 group-hover:opacity-100 focus:opacity-100 hover:text-[var(--text-primary)] transition-opacity"
             aria-label="Track options"
@@ -446,6 +449,7 @@ const TrackTableRow = React.memo<TrackTableRowProps>(function TrackTableRow({
             </button>
           )}
 
+          {numericId !== null && (
           <button
             type="button"
             disabled={isDownloadingOffline || (!isCached && offline)}
@@ -465,6 +469,7 @@ const TrackTableRow = React.memo<TrackTableRowProps>(function TrackTableRow({
                 ? 'Remove Offline Download'
                 : 'Download for Offline'}
           </button>
+          )}
 
           {!offline && (
             <>
@@ -493,7 +498,7 @@ const TrackTableRow = React.memo<TrackTableRowProps>(function TrackTableRow({
                       <button
                         key={pl.id}
                         type="button"
-                        onClick={() => onAddToPlaylistRow(pl.id, numericId, pl.name)}
+                        onClick={() => onAddToPlaylistRow(pl, index)}
                         className="block w-full truncate rounded px-2.5 py-1.5 text-left text-xs text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
                       >
                         {pl.name}
@@ -503,10 +508,10 @@ const TrackTableRow = React.memo<TrackTableRowProps>(function TrackTableRow({
                 </div>
               )}
 
-              {hasPlaylistId && numericId !== null && (
+              {hasPlaylistId && (
                 <button
                   type="button"
-                  onClick={() => onRemoveFromPlaylistRow(numericId)}
+                  onClick={() => onRemoveFromPlaylistRow(index)}
                   className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm text-[var(--warn-text)] hover:bg-[var(--bg-hover)]"
                 >
                   <Trash2 className="w-4 h-4" />
@@ -516,7 +521,7 @@ const TrackTableRow = React.memo<TrackTableRowProps>(function TrackTableRow({
             </>
           )}
 
-          {canDeleteTracks && (
+          {canDeleteTracks && numericId !== null && (
             <>
               <div className="my-1 border-t border-[var(--border-subtle)]" />
               <button
@@ -545,7 +550,7 @@ interface TrackTableProps {
   onEnterSelectionMode?: (initialTrackId: number) => void;
   onArtistClick?: (artist: string) => void;
   onTrackDeleted?: (trackId: number) => void;
-  onRemovedFromPlaylist?: (trackId: number) => void;
+  onRemovedFromPlaylist?: (trackId: TrackId) => void;
   onLikeToggled?: (trackId: number, liked: boolean) => void;
 }
 
@@ -584,12 +589,14 @@ export const TrackTable: React.FC<TrackTableProps> = ({
     toggleLikeTrack,
     handleDeletedTracks,
     bumpLibraryRefresh,
+    saveYouTubeTrackToLibrary,
   } = usePlayer();
 
   const isDesktop = useLayoutMode() === 'desktop';
+  const canDownload = user?.role === 'admin' || Boolean(user?.can_download);
   const canDeleteTracks = !offline && (user?.role === 'admin' || Boolean(user?.can_download));
 
-  const [menuTrackId, setMenuTrackId] = useState<number | null>(null);
+  const [menuTrackId, setMenuTrackId] = useState<TrackId | null>(null);
   const [contextMenuPos, setContextMenuPos] = useState<{top: number; left: number} | null>(null);
   const [showPlaylistSubmenu, setShowPlaylistSubmenu] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
@@ -630,6 +637,8 @@ export const TrackTable: React.FC<TrackTableProps> = ({
     startRadio,
     toggleLikeTrack,
     bumpLibraryRefresh,
+    saveYouTubeTrackToLibrary,
+    canDownload,
     downloadTrack,
     removeTrack,
   });
@@ -653,6 +662,8 @@ export const TrackTable: React.FC<TrackTableProps> = ({
     startRadio,
     toggleLikeTrack,
     bumpLibraryRefresh,
+    saveYouTubeTrackToLibrary,
+    canDownload,
     downloadTrack,
     removeTrack,
   };
@@ -967,15 +978,15 @@ export const TrackTable: React.FC<TrackTableProps> = ({
     })();
   }, []);
 
-  const handleToggleMenuRow = useCallback((numericId: number | null, isMenuOpen: boolean) => {
+  const handleToggleMenuRow = useCallback((trackId: TrackId, isMenuOpen: boolean) => {
     setShowPlaylistSubmenu(false);
     setContextMenuPos(null);
-    setMenuTrackId(isMenuOpen ? null : numericId);
+    setMenuTrackId(isMenuOpen ? null : trackId);
   }, []);
 
   const handleRowContextMenu = useCallback(
-    (e: React.MouseEvent, numericId: number | null) => {
-      if (actionRef.current.selectionMode || numericId === null) return;
+    (e: React.MouseEvent, trackId: TrackId) => {
+      if (actionRef.current.selectionMode) return;
       e.preventDefault();
       e.stopPropagation();
       const menuWidth = 228;
@@ -984,7 +995,7 @@ export const TrackTable: React.FC<TrackTableProps> = ({
       const top = Math.max(12, Math.min(e.clientY, window.innerHeight - menuHeight - 12));
       setShowPlaylistSubmenu(false);
       setContextMenuPos({top, left});
-      setMenuTrackId(numericId);
+      setMenuTrackId(trackId);
     },
     []
   );
@@ -1027,21 +1038,41 @@ export const TrackTable: React.FC<TrackTableProps> = ({
   }, []);
 
   const handleAddToPlaylistRow = useCallback(
-    (targetPlaylistId: number, numericId: number | null, pName: string) => {
-      if (numericId === null) return;
+    (target: Playlist, index: number) => {
+      const track = actionRef.current.tracks[index];
+      if (!track) return;
+      setMenuTrackId(null);
+      setShowPlaylistSubmenu(false);
       void (async () => {
         try {
-          await apiFetch(`/api/playlists/${targetPlaylistId}/tracks`, {
+          let libraryId = typeof track.id === 'number' ? track.id : null;
+          if (libraryId === null && isVirtualPlaylist(target)) {
+            const added = await addStreamTracksToPlaylist(target.id, [track]);
+            actionRef.current.bumpLibraryRefresh();
+            flashToast(added > 0 ? `Added to ${target.name}` : `Already in ${target.name}`);
+            return;
+          }
+          if (libraryId === null) {
+            if (!actionRef.current.canDownload) {
+              flashToast('Pick a virtual playlist for online songs');
+              return;
+            }
+            flashToast(`Downloading and adding to ${target.name}...`);
+            const saved = await actionRef.current.saveYouTubeTrackToLibrary(track);
+            if (!saved.ok || typeof saved.track?.id !== 'number') {
+              flashToast(saved.message || 'Could not download track');
+              return;
+            }
+            libraryId = saved.track.id;
+          }
+          await apiFetch(`/api/playlists/${target.id}/tracks`, {
             method: 'POST',
-            body: JSON.stringify({trackId: numericId}),
+            body: JSON.stringify({trackId: libraryId}),
           });
           actionRef.current.bumpLibraryRefresh();
-          flashToast(`Added to ${pName}`);
+          flashToast(`Added to ${target.name}`);
         } catch (err) {
           flashToast(err instanceof Error ? err.message : 'Failed to add to playlist');
-        } finally {
-          setMenuTrackId(null);
-          setShowPlaylistSubmenu(false);
         }
       })();
     },
@@ -1049,13 +1080,18 @@ export const TrackTable: React.FC<TrackTableProps> = ({
   );
 
   const handleRemoveFromPlaylistRow = useCallback(
-    (numericId: number | null) => {
+    (index: number) => {
       const pid = actionRef.current.playlistId;
-      if (!pid || numericId === null) return;
+      const track = actionRef.current.tracks[index];
+      if (!pid || !track) return;
+      const path =
+        typeof track.id === 'number'
+          ? `/api/playlists/${pid}/tracks/${track.id}`
+          : `/api/playlists/${pid}/stream-tracks/${track.playlist_stream_id}`;
       void (async () => {
         try {
-          await apiFetch(`/api/playlists/${pid}/tracks/${numericId}`, {method: 'DELETE'});
-          actionRef.current.onRemovedFromPlaylist?.(numericId);
+          await apiFetch(path, {method: 'DELETE'});
+          actionRef.current.onRemovedFromPlaylist?.(track.id);
           actionRef.current.bumpLibraryRefresh();
           flashToast('Removed from playlist');
         } catch (err) {
@@ -1105,7 +1141,7 @@ export const TrackTable: React.FC<TrackTableProps> = ({
   const renderTrackRow = (track: Track, idx: number, virtualStart?: number) => {
     const numericId = typeof track.id === 'number' ? track.id : null;
     const isActive = currentTrack?.id === track.id;
-    const isMenuOpen = numericId !== null && menuTrackId === numericId;
+    const isMenuOpen = menuTrackId === track.id;
     const isSelected = Boolean(
       selectionMode && numericId !== null && selectedIds?.has(numericId)
     );
@@ -1118,6 +1154,7 @@ export const TrackTable: React.FC<TrackTableProps> = ({
         key={track.id}
         index={idx}
         totalCount={tracks.length}
+        trackId={track.id}
         numericId={numericId}
         title={track.title}
         artist={track.artist}
