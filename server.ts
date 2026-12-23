@@ -50,6 +50,7 @@ import {deviceRouter} from './server/routes/deviceRoutes.ts';
 import {discoverRouter, downloadRouter} from './server/routes/downloadRoutes.ts';
 import {libraryRouter} from './server/routes/libraryRoutes.ts';
 import {listeningRouter} from './server/routes/listeningRoutes.ts';
+import {radioRouter} from './server/routes/radioRoutes.ts';
 
 dns.setDefaultResultOrder('ipv4first');
 
@@ -158,6 +159,7 @@ async function startServer() {
   app.use('/rest', subsonicRouter);
 
   app.use('/api/auth', authRouter);
+  app.use('/api/radio', radioRouter);
   app.use('/api', libraryRouter);
   app.use('/api', discoverRouter);
   app.use('/api', listeningRouter);

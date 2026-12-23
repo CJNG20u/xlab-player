@@ -719,3 +719,12 @@ test('formatRemoteAckError maps all remote ack failure reasons to user-friendly 
     'No track is loaded on Living Room'
   );
 });
+
+test('live radio stations keep playing the same station when sent to another device', async () => {
+  const id = 'radio-00000000-0000-0000-0000-000000000001';
+  const raw = {id, title: 'Ritmo 95.7', artist: 'Florida', album: '', duration: 0};
+  const track = await hydrateRemoteTrack(raw);
+  assert.equal(track?.id, id);
+  assert.equal(track?.streamUrl, '/api/radio/stream/00000000-0000-0000-0000-000000000001');
+  assert.equal(buildImmediateRemoteTrack(raw, 0)?.needsBackgroundHydration, false);
+});

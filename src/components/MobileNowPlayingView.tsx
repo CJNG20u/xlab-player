@@ -20,10 +20,13 @@ import {
 } from 'lucide-react';
 import React, {useCallback, useEffect, useLayoutEffect, useRef, useState} from 'react';
 import {useBackClose} from '../lib/backStack';
+import {getRadioStationId, isLiveRadio} from '../lib/radio';
 import {formatDuration} from '../lib/api';
 import type {SwipeTrackGestureResult} from '../hooks/useSwipeTrackGesture';
 import type {LrcLine, RepeatMode, Track} from '../types';
 import {AlbumArt} from './AlbumArt';
+import {LiveBadge} from './LiveBadge';
+import {RadioFavoriteButton} from './RadioFavoriteButton';
 
 interface ParsedLyrics {
   isSynced: boolean;
@@ -450,6 +453,8 @@ export const MobileNowPlayingView: React.FC<MobileNowPlayingViewProps> = ({
     [onClose]
   );
 
+  const isLive = isLiveRadio(activeTrack);
+  const currentStationId = isRemoteActive ? null : getRadioStationId(currentTrack);
   const displayTime = isScrubbing ? scrubTime : activeTime;
   const displayProgressPct = isScrubbing
     ? scrubPct
@@ -462,7 +467,9 @@ export const MobileNowPlayingView: React.FC<MobileNowPlayingViewProps> = ({
   const playingFromLabel =
     isRemoteActive && remoteDeviceName
       ? `Playing from ${remoteDeviceName}`
-      : isYouTubeTrack
+      : isLive
+        ? 'Live radio'
+        : isYouTubeTrack
         ? `Playing from ${activeTrack.album ? `${activeTrack.album} · Online` : 'Online Stream'}`
         : `Playing from ${activeTrack.album || 'Library'}`;
 
@@ -486,7 +493,8 @@ export const MobileNowPlayingView: React.FC<MobileNowPlayingViewProps> = ({
     !isRemoteActive &&
     Boolean(currentTrack) &&
     (isYouTubeTrack ? !offline : typeof currentTrack?.id === 'number');
-  const showLikeAsPrimary = !isRemoteActive && Boolean(currentTrack) && !isYouTubeTrack;
+  const showLikeAsPrimary =
+    !isRemoteActive && Boolean(currentTrack) && !isYouTubeTrack && !isLive;
 
   // Reactive prefers-reduced-motion tracking for lyrics blur, pill motion & scroll easing
   const [reducedMotion, setReducedMotion] = useState<boolean>(() => prefersReducedMotion());
@@ -750,6 +758,12 @@ export const MobileNowPlayingView: React.FC<MobileNowPlayingViewProps> = ({
               )}
             </span>
           </button>
+        ) : currentStationId ? (
+          <RadioFavoriteButton
+            stationId={currentStationId}
+            className="flex h-11 w-11 items-center justify-center rounded-full active:scale-95 transition-transform disabled:opacity-60"
+            innerClassName={`${glassCircleBase} ${inactiveText}`}
+          />
         ) : canAddToPlaylist ? null : (
           <button
             type="button"
@@ -1159,7 +1173,7 @@ export const MobileNowPlayingView: React.FC<MobileNowPlayingViewProps> = ({
               <h1 className="font-display text-[22px] min-[390px]:text-[24px] leading-tight font-bold tracking-[-0.015em] text-[var(--text-primary)] truncate">
                 {activeTrack.title}
               </h1>
-              {isYouTubeTrack || isRemoteActive ? (
+              {isYouTubeTrack || isLive || isRemoteActive ? (
                 <p className="mt-0.5 text-[18px] min-[390px]:text-[20px] leading-snug font-normal text-[var(--np-artist-text)] truncate">
                   {activeTrack.artist}
                 </p>
@@ -1180,6 +1194,14 @@ export const MobileNowPlayingView: React.FC<MobileNowPlayingViewProps> = ({
         )}
 
         {/* 4. Progress Bar + Time & Quality Pill */}
+        {isLive ? (
+        <div className="mt-6 flex w-full items-center justify-center gap-2">
+          <LiveBadge />
+          {activeTrack.bitrate > 0 && (
+            <span className="text-[11px] font-medium text-[var(--np-time-text)]">{qualityPillLabel}</span>
+          )}
+        </div>
+        ) : (
         <div className={`${lyricsOpen ? 'mt-1' : 'mt-3 min-[390px]:mt-4'} w-full`}>
           <div
             ref={scrubberRef}
@@ -1283,6 +1305,7 @@ export const MobileNowPlayingView: React.FC<MobileNowPlayingViewProps> = ({
             </span>
           </div>
         </div>
+        )}
 
         {/* 5. Transport Row (3 large flat iOS-style rounded icons, no circular backgrounds) */}
         <div
@@ -1381,9 +1404,10 @@ export const MobileNowPlayingView: React.FC<MobileNowPlayingViewProps> = ({
             <button
               type="button"
               onClick={onToggleLyrics}
+              disabled={isLive}
               aria-label="Toggle Lyrics"
               aria-pressed={false}
-              className="flex h-11 w-11 items-center justify-center rounded-full text-[var(--np-quiet-icon)] hover:text-[var(--np-quiet-icon-hover)] active:scale-90 transition-all"
+              className="disabled:opacity-35 flex h-11 w-11 items-center justify-center rounded-full text-[var(--np-quiet-icon)] hover:text-[var(--np-quiet-icon-hover)] active:scale-90 transition-all"
             >
               <Mic2 className="w-[21px] h-[21px]" />
             </button>
@@ -1505,7 +1529,7 @@ export const MobileNowPlayingView: React.FC<MobileNowPlayingViewProps> = ({
                 </button>
               )}
 
-              {!offline && !isRemoteActive && currentTrack && (
+              {!offline && !isRemoteActive && currentTrack && !currentStationId && (
                 <button
                   type="button"
                   onClick={() => {
@@ -1568,7 +1592,7 @@ export const MobileNowPlayingView: React.FC<MobileNowPlayingViewProps> = ({
                 </button>
               )}
 
-              {!isYouTubeTrack && !isRemoteActive && (
+              {!isYouTubeTrack && !isLive && !isRemoteActive && (
                 <button
                   type="button"
                   onClick={() => {

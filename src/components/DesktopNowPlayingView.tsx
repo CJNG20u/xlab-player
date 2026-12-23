@@ -18,6 +18,8 @@ import {useNavigate} from 'react-router-dom';
 import {useDesktopLayout} from '../context/DesktopLayoutContext';
 import {usePlayer} from '../context/PlayerContext';
 import type {LrcLine, Track} from '../types';
+import {getRadioStationId, isLiveRadio} from '../lib/radio';
+import {RadioFavoriteButton} from './RadioFavoriteButton';
 import {AlbumArt} from './AlbumArt';
 import {DesktopBrowsePane} from './DesktopBrowsePane';
 import {QueuePanelContent} from './QueuePanelContent';
@@ -139,6 +141,8 @@ export const DesktopNowPlayingView: React.FC<DesktopNowPlayingViewProps> = ({
 
   const upcomingCount = Math.max(0, queue.length - currentIndex - 1);
   const isYouTubeTrack = Boolean(activeTrack?.isYouTubeStream);
+  const isLive = isLiveRadio(activeTrack);
+  const currentStationId = getRadioStationId(currentTrack);
 
   return (
     <div
@@ -223,7 +227,7 @@ export const DesktopNowPlayingView: React.FC<DesktopNowPlayingViewProps> = ({
                   <p className="text-[clamp(0.7rem,0.62rem_+_0.14vw,0.85rem)] font-medium text-[var(--text-secondary)] truncate">
                     {isRemoteActive && remoteDeviceName
                       ? `Playing on ${remoteDeviceName}`
-                      : isYouTubeTrack
+                      : isYouTubeTrack || isLive
                         ? 'Streaming Online'
                         : 'Playing from Library'}
                   </p>
@@ -246,7 +250,7 @@ export const DesktopNowPlayingView: React.FC<DesktopNowPlayingViewProps> = ({
                 </button>
               )}
 
-              {activeTrack && (
+              {activeTrack && !isLive && (
                 <button
                   type="button"
                   onClick={toggleDesktopLyrics}
@@ -264,7 +268,7 @@ export const DesktopNowPlayingView: React.FC<DesktopNowPlayingViewProps> = ({
                 </button>
               )}
 
-              {!offline && !isRemoteActive && currentTrack && (
+              {!offline && !isRemoteActive && currentTrack && !currentStationId && (
                 <button
                   type="button"
                   onClick={() => {
@@ -332,6 +336,12 @@ export const DesktopNowPlayingView: React.FC<DesktopNowPlayingViewProps> = ({
                       </button>
                     </>
                   ) : null
+                ) : currentStationId ? (
+                  <RadioFavoriteButton
+                    stationId={currentStationId}
+                    className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-full border border-[var(--np-pill-border)] bg-[var(--np-pill-bg)] text-[var(--np-pill-text)] backdrop-blur-md transition-colors hover:bg-[var(--np-pill-bg-hover)]"
+                    iconClassName="w-4 h-4"
+                  />
                 ) : (
                   <>
                     <button

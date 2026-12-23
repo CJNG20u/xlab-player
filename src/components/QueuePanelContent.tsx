@@ -2,6 +2,7 @@ import {ArrowDown, ArrowUp, GripVertical, Loader2, Radio, Sparkles, Trash2} from
 import React, {useState} from 'react';
 import {usePlayer} from '../context/PlayerContext';
 import {formatDuration} from '../lib/api';
+import {isLiveRadio} from '../lib/radio';
 import {AlbumArt} from './AlbumArt';
 
 interface QueuePanelContentProps {
@@ -60,7 +61,7 @@ export const QueuePanelContent: React.FC<QueuePanelContentProps> = ({desktopMode
             >
               Now playing
             </h3>
-            {!radioMode && (
+            {!radioMode && !isLiveRadio(currentTrack) && (
               <button
                 type="button"
                 onClick={() => startRadio(currentTrack)}
@@ -136,13 +137,14 @@ export const QueuePanelContent: React.FC<QueuePanelContentProps> = ({desktopMode
                   : 'font-mono text-xs tabular-nums text-[var(--text-secondary)]'
               }
             >
-              {formatDuration(currentTrack.duration)}
+              {isLiveRadio(currentTrack) ? 'Live' : formatDuration(currentTrack.duration)}
             </span>
           </div>
         </section>
       )}
 
       {/* Radio Banner & Autoplay Control */}
+      {!isLiveRadio(currentTrack) && (
       <section className="space-y-2.5">
         {radioMode && (
           <div className="flex items-center justify-between gap-2 rounded-lg border border-[var(--accent)]/35 bg-[var(--accent-soft)] px-3 py-2.5">
@@ -231,6 +233,7 @@ export const QueuePanelContent: React.FC<QueuePanelContentProps> = ({desktopMode
           </button>
         </div>
       </section>
+      )}
 
       {/* Upcoming */}
       <section>
@@ -429,7 +432,7 @@ export const QueuePanelContent: React.FC<QueuePanelContentProps> = ({desktopMode
                   {desktopMode ? (
                     <div className="flex items-center shrink-0">
                       <span className="font-mono text-[clamp(0.75rem,0.64rem_+_0.18vw,0.875rem)] tabular-nums text-[var(--text-muted)] group-hover:hidden group-focus-within:hidden">
-                        {formatDuration(track.duration)}
+                        {isLiveRadio(track) ? 'Live' : formatDuration(track.duration)}
                       </span>
                       <div className="hidden group-hover:flex group-focus-within:flex items-center gap-0.5">
                         <button

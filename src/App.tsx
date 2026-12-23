@@ -1,11 +1,12 @@
 import {Loader2} from 'lucide-react';
-import React, {Suspense, lazy} from 'react';
+import React, {Suspense, lazy, useEffect} from 'react';
 import {BrowserRouter, Navigate, Route, Routes} from 'react-router-dom';
 import {AppShell} from './components/AppShell';
 import {AuthProvider, useAuth} from './context/AuthContext';
 import {PlayerProvider} from './context/PlayerContext';
 import {ThemeProvider} from './context/ThemeContext';
 import {useOnlineStatus} from './hooks/useOnlineStatus';
+import {resetRadioSaved} from './lib/radio';
 import {PlaylistsLibraryPage} from './pages/PlaylistsLibraryPage';
 
 const AuthPage = lazy(() => import('./pages/AuthPage').then((m) => ({default: m.AuthPage})));
@@ -15,6 +16,7 @@ const DiscoverPage = lazy(() =>
 const NowPlayingPage = lazy(() =>
   import('./pages/NowPlayingPage').then((m) => ({default: m.NowPlayingPage}))
 );
+const RadioPage = lazy(() => import('./pages/RadioPage').then((m) => ({default: m.RadioPage})));
 const SettingsPage = lazy(() =>
   import('./pages/SettingsPage').then((m) => ({default: m.SettingsPage}))
 );
@@ -38,6 +40,9 @@ const HomeRoute: React.FC = () => {
 const AuthenticatedRoutes: React.FC = () => {
   const {user, loading} = useAuth();
 
+  // Favorite stations belong to the signed-in user
+  useEffect(() => resetRadioSaved(), [user?.id]);
+
   if (loading) {
     return <FullScreenLoader />;
   }
@@ -55,6 +60,7 @@ const AuthenticatedRoutes: React.FC = () => {
       <Routes>
         <Route element={<AppShell />}>
           <Route path="/" element={<HomeRoute />} />
+          <Route path="/radio" element={<RadioPage />} />
           <Route path="/library" element={<PlaylistsLibraryPage />} />
           <Route path="/library/songs" element={<PlaylistsLibraryPage />} />
           <Route path="/library/liked" element={<PlaylistsLibraryPage />} />

@@ -314,6 +314,18 @@ if (!playlistColNames.has('kind')) {
   db.exec("ALTER TABLE playlists ADD COLUMN kind TEXT NOT NULL DEFAULT 'local'");
 }
 db.exec(PLAYLIST_STREAM_TRACKS_SCHEMA);
+// Live radio: each user's favorite and recently played stations (station details only, never audio)
+db.exec(`
+  CREATE TABLE IF NOT EXISTS radio_user_stations (
+    user_id INTEGER NOT NULL,
+    station_id TEXT NOT NULL,
+    station TEXT NOT NULL,
+    favorited_at INTEGER,
+    last_played_at INTEGER,
+    PRIMARY KEY (user_id, station_id),
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+  );
+`);
 // Per-user library limit. full_library=1 lets a listener browse every track; 0 limits them to
 // tracks in public/own playlists plus tracks they liked, downloaded or uploaded.
 // Users that exist at upgrade time keep full access so nothing changes until the admin turns it off.

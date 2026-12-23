@@ -270,6 +270,15 @@ sudo systemctl status xlabplayer
 - Playlists that existed before this version, `.m3u` imports and playlists made in Subsonic apps are local.
 - Streamed songs need a connection, are not included in `.m3u` exports and do not show in Subsonic apps. Playback still uses the temporary audio cache, which is capped by `AUDIO_CACHE_MB`.
 
+### Live radio
+
+The **Radio** tab plays live stations from the free [Radio Browser](https://www.radio-browser.info/) directory, through the MIT-licensed [radio-browser-api](https://github.com/ivandotv/radio-browser-api) package.
+
+- **Near me** asks for the device's location and lists the closest stations first. The position is rounded to about 1 km, stays on the device and your server, and is never sent to the directory. Without it, popular stations in the listener's country are shown.
+- Search by name or genre, filter by country, sort, and star favorites. Favorites and recently played stations are separate for each user.
+- Streams are relayed through your server so that plain `http` stations also work on the `https` app. Nothing is saved, but each listener uses the station's bitrate (about 58 MB per hour at 128 kbps). Addresses inside your home network are refused.
+- Location needs HTTPS. Stations that only offer HLS (`.m3u8`) are left out.
+
 ### Playlist privacy
 
 Playlists are **private by default**. Each playlist shows a lock (private) or globe (public) icon.

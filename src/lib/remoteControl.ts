@@ -9,6 +9,7 @@ import {
   getYouTubeVideoId,
   isValidYouTubeVideoId,
 } from './api';
+import {buildLiveRadioTrack, getRadioStationId} from './radio';
 import {
   detectDevicePlatform,
   getDeviceName,
@@ -242,6 +243,17 @@ function getRemoteVideoId(raw: RemoteTrackState): string | null {
   return null;
 }
 
+function buildRemoteRadioTrack(raw: RemoteTrackState): Track | null {
+  const stationId = getRadioStationId(raw);
+  if (!stationId) return null;
+  return buildLiveRadioTrack({
+    stationId,
+    title: raw.title || 'Radio station',
+    artist: raw.artist || 'Live radio',
+    coverUrl: raw.cover || undefined,
+  });
+}
+
 function buildYouTubeStreamTrack(
   raw: RemoteTrackState,
   videoId: string,
@@ -333,6 +345,9 @@ export async function hydrateRemoteTrack(
   raw: RemoteTrackState,
   deps: HydrateRemoteTrackDeps = {}
 ): Promise<Track | null> {
+  const liveTrack = buildRemoteRadioTrack(raw);
+  if (liveTrack) return liveTrack;
+
   const videoId = getRemoteVideoId(raw);
   const deezerTrackId = extractDeezerTrackId(raw);
 
@@ -374,6 +389,9 @@ export function buildImmediateRemoteTrack(
   raw: RemoteTrackState,
   fallbackIndex: number
 ): {track: Track; needsBackgroundHydration: boolean} | null {
+  const liveTrack = buildRemoteRadioTrack(raw);
+  if (liveTrack) return {track: liveTrack, needsBackgroundHydration: false};
+
   const videoId = getRemoteVideoId(raw);
   const deezerTrackId = extractDeezerTrackId(raw);
 

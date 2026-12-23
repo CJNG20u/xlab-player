@@ -23,6 +23,8 @@ import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {useNavigate} from 'react-router-dom';
 import {AddToPlaylistModal} from '../components/AddToPlaylistModal';
 import {AlbumArt} from '../components/AlbumArt';
+import {LiveBadge} from '../components/LiveBadge';
+import {RadioFavoriteButton} from '../components/RadioFavoriteButton';
 import {DesktopNowPlayingView} from '../components/DesktopNowPlayingView';
 import {MobileNowPlayingView} from '../components/MobileNowPlayingView';
 import {useAuth} from '../context/AuthContext';
@@ -41,6 +43,7 @@ import {
 } from '../lib/api';
 import {usePlaybackTime} from '../lib/playbackClock';
 import {addStreamTracksToPlaylist, isVirtualPlaylist} from '../lib/playlistTracks';
+import {getRadioStationId, isLiveRadio} from '../lib/radio';
 import {useRemoteControl} from '../lib/remoteControl';
 import {useScrollReady} from '../lib/scrollHistory';
 import type {Playlist, RepeatMode, Track} from '../types';
@@ -154,7 +157,7 @@ export const NowPlayingPage: React.FC = () => {
     duration,
     shuffle,
     repeat,
-    lyricsOpen,
+    lyricsOpen: lyricsOpenSetting,
     setLyricsOpen,
     setQueueOpen,
     radioMode,
@@ -204,6 +207,9 @@ export const NowPlayingPage: React.FC = () => {
 
   const localTime = usePlaybackTime();
   const activeTrack = isRemoteActive ? remoteTrackObj : currentTrack;
+  const isLive = isLiveRadio(activeTrack);
+  const currentStationId = getRadioStationId(currentTrack);
+  const lyricsOpen = lyricsOpenSetting && !isLive;
   const activeIsPlaying = isRemoteActive ? Boolean(remote.targetState?.isPlaying) : isPlaying;
   const activeTime = isRemoteActive ? remote.extrapolatedPositionSec : localTime;
   const activeDuration = isRemoteActive ? remote.targetState?.track?.duration || 0 : duration;
@@ -563,7 +569,7 @@ export const NowPlayingPage: React.FC = () => {
   // via GET /api/lyrics (local tags/.lrc -> SQLite lyrics_cache -> LRCLIB API),
   // with IndexedDB offline fallback when disconnected.
   useEffect(() => {
-    if (!activeTrack || (!trackTitle.trim() && typeof trackId !== 'number')) {
+    if (!activeTrack || isLiveRadio(activeTrack) || (!trackTitle.trim() && typeof trackId !== 'number')) {
       setLyricsData(null);
       setLyricsLoading(false);
       return;
@@ -1194,7 +1200,7 @@ export const NowPlayingPage: React.FC = () => {
                 {activeTrack.title}
               </h1>
               <div className="mt-1 flex items-center gap-2 text-sm text-[var(--text-secondary)] truncate">
-                {isYouTubeTrack || isRemoteActive ? (
+                {isYouTubeTrack || isLive || isRemoteActive ? (
                   <span className="font-medium text-[var(--text-primary)] opacity-90 truncate">
                     {activeTrack.artist}
                   </span>
@@ -1284,6 +1290,12 @@ export const NowPlayingPage: React.FC = () => {
                     </button>
                   </div>
                 ) : null
+              ) : currentStationId ? (
+                <RadioFavoriteButton
+                  stationId={currentStationId}
+                  className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-[var(--text-secondary)] transition-colors hover:text-[var(--text-primary)]"
+                  iconClassName="w-6 h-6"
+                />
               ) : (
                 <div className="flex items-center gap-1 shrink-0">
                   <button
@@ -1315,6 +1327,11 @@ export const NowPlayingPage: React.FC = () => {
           </div>
 
           {/* Interactive Progress Scrubber */}
+          {isLive ? (
+          <div className="mt-6 flex w-full justify-center">
+            <LiveBadge />
+          </div>
+          ) : (
           <div className="xlab-slider-group mt-6 w-full space-y-2">
             <input
               type="range"
@@ -1335,6 +1352,7 @@ export const NowPlayingPage: React.FC = () => {
               <span>-{formatDuration(remaining)}</span>
             </div>
           </div>
+          )}
 
           {/* Full Transport Controls */}
           <div className="mt-5 flex w-full items-center justify-between max-w-sm">

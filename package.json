@@ -23,6 +23,7 @@
     "lucide-react": "^0.546.0",
     "multer": "^2.5.0",
     "music-metadata": "^12.7.0",
+    "radio-browser-api": "^6.0.3",
     "react": "^19.0.1",
     "react-dom": "^19.0.1",
     "react-router-dom": "^7.18.6",

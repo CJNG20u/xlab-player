@@ -15,6 +15,7 @@ import {
   Pause,
   Play,
   Plus,
+  RadioTower,
   Repeat,
   Repeat1,
   Settings,
@@ -41,6 +42,7 @@ import {useSwipeTrackGesture} from '../hooks/useSwipeTrackGesture';
 import {apiFetch, formatDuration} from '../lib/api';
 import {getTime as getPlaybackTime, usePlaybackTime} from '../lib/playbackClock';
 import {useYouTubePlaylistJobsSync} from '../lib/playlistJobs';
+import {getRadioStationId, isLiveRadio} from '../lib/radio';
 import {useRemoteControl} from '../lib/remoteControl';
 import {useMainScrollRestoration} from '../lib/scrollHistory';
 import {getTabGroup, openPrimaryDestination, rememberTabLocation} from '../lib/tabMemory';
@@ -48,6 +50,8 @@ import {getUnifiedPageHeaderTopHex, useStatusBarColor} from '../lib/themeColor';
 import type {Playlist, RepeatMode} from '../types';
 import {getOfflinePlaylists, subscribeOfflineStore} from '../utils/offlineStore';
 import {AlbumArt} from './AlbumArt';
+import {LiveBadge} from './LiveBadge';
+import {RadioFavoriteButton} from './RadioFavoriteButton';
 import {BrandLogo} from './BrandLogo';
 import {CreatePlaylistModal} from './CreatePlaylistModal';
 import {DeviceSheet} from './DeviceSheet';
@@ -427,6 +431,8 @@ const AppShellInner: React.FC = () => {
     isHomePage || isLibraryRoute || location.pathname.startsWith('/playlists');
   const stageTint = displayTrack?.dominant_color || '#1c3b29';
   const isCurrentYouTube = Boolean(displayTrack?.isYouTubeStream);
+  const isCurrentLive = isLiveRadio(displayTrack);
+  const currentStationId = getRadioStationId(currentTrack);
   const currentYtSaveStatus =
     !remote.isRemoteActive && currentTrack && isCurrentYouTube
       ? getYouTubeSaveStatus(currentTrack.id)
@@ -524,6 +530,7 @@ const AppShellInner: React.FC = () => {
 
   const navItems = [
     {to: '/', label: 'Home', icon: Home, end: true},
+    {to: '/radio', label: 'Radio', icon: RadioTower, end: false},
     {to: '/library', label: 'Library', icon: Library, end: false},
     {to: '/settings', label: 'Settings', icon: Settings, end: false},
   ];
@@ -861,7 +868,7 @@ const AppShellInner: React.FC = () => {
             isRemoteActive={remote.isRemoteActive}
             remoteTime={remote.extrapolatedPositionSec}
             duration={displayDuration}
-            disabled={!displayTrack}
+            disabled={!displayTrack || isCurrentLive}
             onSeek={handleSeek}
           />
           <div className="grid h-[clamp(80px,5.2vw,96px)] grid-cols-[minmax(240px,1fr)_auto_minmax(240px,1fr)] items-center gap-4 px-[clamp(1.25rem,1.6vw,2rem)]">
@@ -893,7 +900,7 @@ const AppShellInner: React.FC = () => {
                       {displayTrack.title}
                     </button>
                     <div className="flex items-center gap-1.5 min-w-0">
-                      {isCurrentYouTube || remote.isRemoteActive ? (
+                      {isCurrentYouTube || isCurrentLive || remote.isRemoteActive ? (
                         <span className="truncate text-[clamp(0.75rem,0.65rem_+_0.18vw,0.9375rem)] text-[var(--text-secondary)]">
                           {displayTrack.artist}
                         </span>
@@ -947,6 +954,12 @@ const AppShellInner: React.FC = () => {
                           )}
                         </button>
                       ) : null
+                    ) : currentStationId ? (
+                      <RadioFavoriteButton
+                        stationId={currentStationId}
+                        className="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]"
+                        iconClassName="w-4 h-4"
+                      />
                     ) : (
                       <button
                         type="button"
@@ -1052,11 +1065,15 @@ const AppShellInner: React.FC = () => {
                   )}
                 </button>
               </div>
-              <DesktopTimeReadout
-                isRemoteActive={remote.isRemoteActive}
-                remoteTime={remote.extrapolatedPositionSec}
-                duration={displayDuration}
-              />
+              {isCurrentLive ? (
+                <LiveBadge />
+              ) : (
+                <DesktopTimeReadout
+                  isRemoteActive={remote.isRemoteActive}
+                  remoteTime={remote.extrapolatedPositionSec}
+                  duration={displayDuration}
+                />
+              )}
             </div>
 
             {/* Right: Lyrics + Devices + Volume + Expand (Queue button hidden on desktop) */}
@@ -1064,7 +1081,7 @@ const AppShellInner: React.FC = () => {
               <button
                 type="button"
                 onClick={handleDesktopToggleLyrics}
-                disabled={!displayTrack}
+                disabled={!displayTrack || isCurrentLive}
                 className={`p-2 rounded-full hover:bg-[var(--bg-elevated)] disabled:opacity-30 transition-colors cursor-pointer ${
                   isNowPlayingPage && desktopLyricsVisible
                     ? 'text-[var(--accent)]'
@@ -1174,7 +1191,7 @@ const AppShellInner: React.FC = () => {
                   {displayTrack.title}
                 </button>
                 <div className="flex items-center gap-1.5 min-w-0">
-                  {isCurrentYouTube || remote.isRemoteActive ? (
+                  {isCurrentYouTube || isCurrentLive || remote.isRemoteActive ? (
                     <span className="truncate text-xs text-[var(--text-secondary)]">
                       {displayTrack.artist}
                     </span>
@@ -1228,6 +1245,12 @@ const AppShellInner: React.FC = () => {
                       )}
                     </button>
                   ) : null
+                ) : currentStationId ? (
+                  <RadioFavoriteButton
+                    stationId={currentStationId}
+                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[var(--text-secondary)] transition-colors hover:text-[var(--text-primary)]"
+                    iconClassName="w-4 h-4"
+                  />
                 ) : (
                   <button
                     type="button"
@@ -1333,7 +1356,7 @@ const AppShellInner: React.FC = () => {
             isRemoteActive={remote.isRemoteActive}
             remoteTime={remote.extrapolatedPositionSec}
             duration={displayDuration}
-            disabled={!displayTrack}
+            disabled={!displayTrack || isCurrentLive}
             onSeek={handleSeek}
           />
         </div>
@@ -1526,6 +1549,13 @@ const AppShellInner: React.FC = () => {
                     )}
                   </button>
                 ) : null
+              ) : currentStationId ? (
+                <span data-no-swipe="true">
+                  <RadioFavoriteButton
+                    stationId={currentStationId}
+                    className="flex h-10 w-10 items-center justify-center text-[var(--miniplayer-icon)]"
+                  />
+                </span>
               ) : (
                 <button
                   type="button"
@@ -1569,7 +1599,7 @@ const AppShellInner: React.FC = () => {
         </div>
       )}
 
-      {/* Mobile 3-Tab Bottom Navigation Bar (60px + safe-area-inset-bottom) */}
+      {/* Mobile 4-Tab Bottom Navigation Bar (60px + safe-area-inset-bottom) */}
       {!isNowPlayingPage && (
         <nav className={bottomNavClassName} aria-label="Primary navigation">
           <div

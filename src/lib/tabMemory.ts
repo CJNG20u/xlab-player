@@ -1,6 +1,6 @@
 import type {Location, NavigateFunction} from 'react-router-dom';
 
-export type PrimaryTabRoot = '/' | '/library' | '/settings';
+export type PrimaryTabRoot = '/' | '/radio' | '/library' | '/settings';
 
 const tabMemory = new Map<PrimaryTabRoot, string>();
 
@@ -10,6 +10,7 @@ const tabMemory = new Map<PrimaryTabRoot, string>();
  */
 export function getTabGroup(pathname: string): PrimaryTabRoot | null {
   if (pathname === '/') return '/';
+  if (pathname === '/radio') return '/radio';
   if (
     pathname === '/library' ||
     pathname.startsWith('/library/') ||

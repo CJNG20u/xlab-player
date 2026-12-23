@@ -39,6 +39,7 @@ import {
   updateTapDiagnostic,
   updateTransitionDiagnostic,
 } from '../lib/playbackDiagnostics';
+import {isLiveRadio} from '../lib/radio';
 import {
   getTrackWarmthState,
   isBackgroundWarmupEnabled,
@@ -284,7 +285,7 @@ function isPodcastTrack(track: Track | null | undefined): boolean {
 }
 
 function hasAutoplayIdentity(track: Track | null | undefined): boolean {
-  if (!track) return false;
+  if (!track || isLiveRadio(track)) return false;
   if (track.isYouTubeStream || getYouTubeVideoId(track)) return true;
   if (track.deezerTrackId || track.deezerArtistId || track.deezerAlbumId) return true;
   // Local files with real catalog metadata (non-generic artist + title) can be resolved
@@ -620,6 +621,8 @@ export const PlayerProvider: React.FC<{children: React.ReactNode}> = ({children}
   }, []);
 
   const recordTrackPlay = useCallback((track: Track) => {
+    // Station names are not songs and would mislead recommendations
+    if (isLiveRadio(track)) return;
     const title = (track.title || '').trim();
     const artist = (track.artist || '').trim();
     if (!title && !artist) return;
@@ -1287,7 +1290,7 @@ export const PlayerProvider: React.FC<{children: React.ReactNode}> = ({children}
     ) {
       return;
     }
-    const rawAudioDuration = audio.duration;
+    const rawAudioDuration = isLiveRadio(stateRef.current.currentTrack) ? NaN : audio.duration;
     const fallbackDuration =
       stateRef.current.currentTrack?.duration || stateRef.current.duration || 0;
     const resolvedDuration =
@@ -1296,7 +1299,17 @@ export const PlayerProvider: React.FC<{children: React.ReactNode}> = ({children}
         : Number.isFinite(fallbackDuration) && fallbackDuration > 0
           ? fallbackDuration
           : 0;
-    if (resolvedDuration <= 0) return;
+    if (resolvedDuration <= 0) {
+      if (isLiveRadio(stateRef.current.currentTrack)) {
+        try {
+          // Live: clear the previous song's position from the lock screen
+          navigator.mediaSession.setPositionState();
+        } catch {
+          // Ignore browsers that require an argument
+        }
+      }
+      return;
+    }
 
     const rawRate = audio.playbackRate;
     const playbackRate = Number.isFinite(rawRate) && rawRate > 0 ? rawRate : 1;
@@ -1552,6 +1565,7 @@ export const PlayerProvider: React.FC<{children: React.ReactNode}> = ({children}
       const isSameLoadedTrack =
         isSameTrackId &&
         !hadAudioError &&
+        !isLiveRadio(track) &&
         Boolean(audio.getAttribute('src')) &&
         audio.getAttribute('src') !== SILENT_WAV_DATA_URI;
 
@@ -1682,7 +1696,7 @@ export const PlayerProvider: React.FC<{children: React.ReactNode}> = ({children}
             }
           });
         } else {
-          if (track.isYouTubeStream) {
+          if (track.isYouTubeStream || isLiveRadio(track)) {
             setIsBuffering(true);
           }
           audio.src = getTrackStreamUrl(track);
@@ -1866,7 +1880,7 @@ export const PlayerProvider: React.FC<{children: React.ReactNode}> = ({children}
   const seek = useCallback(
     (time: number, fastSeek = false) => {
       const audio = audioRef.current;
-      if (!audio) return;
+      if (!audio || isLiveRadio(stateRef.current.currentTrack)) return;
       const maxDur =
         Number.isFinite(audio.duration) && audio.duration > 0
           ? audio.duration
@@ -1883,6 +1897,21 @@ export const PlayerProvider: React.FC<{children: React.ReactNode}> = ({children}
     [syncMediaSessionPositionState]
   );
 
+  // A paused station would resume with old audio from the buffer, so it is opened again
+  const reopenLiveStream = useCallback(
+    (audio: HTMLAudioElement, track: Track | null) => {
+      if (!track || !audio.paused || !isLiveRadio(track)) return;
+      prematureEndRetriesRef.current = 0;
+      hardRecoveryAttemptsRef.current = 0;
+      loadRequestIdRef.current += 1;
+      beginTrackTransition();
+      setIsBuffering(true);
+      audio.dataset.trackId = String(track.id);
+      audio.src = getTrackStreamUrl(track);
+    },
+    [beginTrackTransition]
+  );
+
   const togglePlay = useCallback(() => {
     const audio = audioRef.current ?? getPersistentAudioElement();
     const activeTrack = stateRef.current.currentTrack;
@@ -1893,7 +1922,7 @@ export const PlayerProvider: React.FC<{children: React.ReactNode}> = ({children}
     // hard-reset it before reassigning src and resuming from the saved position.
     if (audio.error) {
       const savedPos =
-        Number.isFinite(audio.currentTime) && audio.currentTime > 0
+        !isLiveRadio(activeTrack) && Number.isFinite(audio.currentTime) && audio.currentTime > 0
           ? Math.round(audio.currentTime)
           : 0;
       const reqId = ++loadRequestIdRef.current;
@@ -1961,6 +1990,7 @@ export const PlayerProvider: React.FC<{children: React.ReactNode}> = ({children}
       ensurePlaybackAudioSession();
       acquirePlaybackWebLock();
       activateMediaSessionForPlayback(activeTrack, false);
+      reopenLiveStream(audio, activeTrack);
       audio
         .play()
         .then(() => {
@@ -1996,6 +2026,7 @@ export const PlayerProvider: React.FC<{children: React.ReactNode}> = ({children}
     clearVisibilityResumeTimers,
     endTrackTransition,
     releasePlaybackWebLock,
+    reopenLiveStream,
     setMediaSessionPlaybackState,
     syncMediaSessionPositionState,
   ]);
@@ -2059,7 +2090,8 @@ export const PlayerProvider: React.FC<{children: React.ReactNode}> = ({children}
       const readyStateAtEnded = endedMediaState?.readyState ?? audio.readyState;
       const networkStateAtEnded = endedMediaState?.networkState ?? audio.networkState;
 
-      if (rep === 'one' && !options?.skipRepeatOne) {
+      const isLive = isLiveRadio(fromTrack);
+      if (rep === 'one' && !options?.skipRepeatOne && !isLive) {
         const activeTrack = fromTrack;
         userPausedRef.current = false;
         wantPlayingRef.current = true;
@@ -2126,7 +2158,8 @@ export const PlayerProvider: React.FC<{children: React.ReactNode}> = ({children}
         }
       } else if (idx + 1 < q.length) {
         nextIdx = idx + 1;
-      } else if (rep === 'all') {
+      } else if (rep === 'all' || (isLive && q.length > 1)) {
+        // Station lists wrap around, like a radio dial
         nextIdx = 0;
       }
 
@@ -2202,8 +2235,9 @@ export const PlayerProvider: React.FC<{children: React.ReactNode}> = ({children}
     const audio = audioRef.current;
     const {queue: q, currentIndex: idx, repeat: rep} = stateRef.current;
     if (!audio || q.length === 0) return;
+    const isLive = isLiveRadio(stateRef.current.currentTrack);
 
-    if (audio.currentTime > 3) {
+    if (audio.currentTime > 3 && !isLive) {
       audio.currentTime = 0;
       playbackClock.setTime(0);
       syncMediaSessionPositionState(audio);
@@ -2213,7 +2247,7 @@ export const PlayerProvider: React.FC<{children: React.ReactNode}> = ({children}
     let prevIdx = -1;
     if (idx > 0) {
       prevIdx = idx - 1;
-    } else if (rep === 'all') {
+    } else if (rep === 'all' || (isLive && q.length > 1)) {
       prevIdx = q.length - 1;
     }
 
@@ -2223,7 +2257,7 @@ export const PlayerProvider: React.FC<{children: React.ReactNode}> = ({children}
       stateRef.current.currentTrack = prevItem;
       loadAndPlayTrackSync(prevItem, {resetIfSame: true});
       setCurrentIndex(prevIdx);
-    } else {
+    } else if (!isLive) {
       audio.currentTime = 0;
       playbackClock.setTime(0);
       syncMediaSessionPositionState(audio);
@@ -2897,6 +2931,7 @@ export const PlayerProvider: React.FC<{children: React.ReactNode}> = ({children}
     ensurePlaybackAudioSession();
     acquirePlaybackWebLock();
     activateMediaSessionForPlayback(activeTrack, false);
+    reopenLiveStream(audio, activeTrack);
     try {
       await audio.play();
       setIsPlaying(true);
@@ -2918,6 +2953,7 @@ export const PlayerProvider: React.FC<{children: React.ReactNode}> = ({children}
     activateMediaSessionForPlayback,
     clearVisibilityResumeTimers,
     releasePlaybackWebLock,
+    reopenLiveStream,
     setMediaSessionPlaybackState,
     syncMediaSessionPositionState,
   ]);
@@ -3001,7 +3037,7 @@ export const PlayerProvider: React.FC<{children: React.ReactNode}> = ({children}
       }
 
       const applySeek = () => {
-        if (targetPos <= 0) return;
+        if (targetPos <= 0 || isLiveRadio(targetTrack)) return;
         const maxDur =
           Number.isFinite(audio.duration) && audio.duration > 0
             ? audio.duration
@@ -3135,6 +3171,7 @@ export const PlayerProvider: React.FC<{children: React.ReactNode}> = ({children}
       ensurePlaybackAudioSession();
       acquirePlaybackWebLock();
       activateMediaSessionForPlayback(stateRef.current.currentTrack, false);
+      reopenLiveStream(audio, stateRef.current.currentTrack);
       audio
         .play()
         .then(() => {
@@ -3381,7 +3418,8 @@ export const PlayerProvider: React.FC<{children: React.ReactNode}> = ({children}
     const handleLoadedMetadata = () => {
       if (audio.getAttribute('src') === SILENT_WAV_DATA_URI) return;
       const d = audio.duration;
-      if (Number.isFinite(d) && d > 0) {
+      // Some stations report a made-up length
+      if (Number.isFinite(d) && d > 0 && !isLiveRadio(stateRef.current.currentTrack)) {
         stateRef.current.duration = d;
         setDuration(d);
       }
@@ -3395,7 +3433,8 @@ export const PlayerProvider: React.FC<{children: React.ReactNode}> = ({children}
     const handleDurationChange = () => {
       if (audio.getAttribute('src') === SILENT_WAV_DATA_URI) return;
       const d = audio.duration;
-      if (Number.isFinite(d) && d > 0) {
+      // Some stations report a made-up length
+      if (Number.isFinite(d) && d > 0 && !isLiveRadio(stateRef.current.currentTrack)) {
         stateRef.current.duration = d;
         setDuration(d);
       }
@@ -3405,8 +3444,9 @@ export const PlayerProvider: React.FC<{children: React.ReactNode}> = ({children}
     const handleTimeUpdate = () => {
       if (audio.getAttribute('src') === SILENT_WAV_DATA_URI) return;
       const pos = audio.currentTime;
-      const dur =
-        Number.isFinite(audio.duration) && audio.duration > 0
+      const dur = isLiveRadio(stateRef.current.currentTrack)
+        ? 0
+        : Number.isFinite(audio.duration) && audio.duration > 0
           ? audio.duration
           : stateRef.current.duration;
       playbackClock.setTime(pos);
@@ -3433,8 +3473,14 @@ export const PlayerProvider: React.FC<{children: React.ReactNode}> = ({children}
           pendingMediaRecoveryRef.current = null;
         }
       }
+      const liveTrack = isLiveRadio(stateRef.current.currentTrack);
+      if (liveTrack && pos > 30) {
+        // Stable again: allow a full set of reconnects for the next drop
+        prematureEndRetriesRef.current = 0;
+        hardRecoveryAttemptsRef.current = 0;
+      }
       listeningLearningRef.current?.update(
-        stateRef.current.currentTrack,
+        liveTrack ? null : stateRef.current.currentTrack,
         pos,
         !audio.paused && !audio.ended
       );
@@ -3497,11 +3543,45 @@ export const PlayerProvider: React.FC<{children: React.ReactNode}> = ({children}
       lifecycleRef.current.syncMediaSessionPositionState(audio);
     };
 
+    const stopLiveStation = () => {
+      lifecycleRef.current.endTrackTransition();
+      lifecycleRef.current.clearRecoveryTimer();
+      prematureEndRetriesRef.current = 0;
+      hardRecoveryAttemptsRef.current = 0;
+      pendingMediaRecoveryRef.current = null;
+      userPausedRef.current = true;
+      wantPlayingRef.current = false;
+      stateRef.current.isPlaying = false;
+      lifecycleRef.current.releasePlaybackWebLock();
+      setIsPlaying(false);
+      setIsBuffering(false);
+      lifecycleRef.current.setMediaSessionPlaybackState('paused');
+      window.dispatchEvent(
+        new CustomEvent('xlab:toast', {detail: 'This station is not available right now'})
+      );
+    };
+
     const handleEnded = () => {
       if (audio.getAttribute('src') === SILENT_WAV_DATA_URI) return;
       const readyStateAtEnded = audio.readyState;
       const networkStateAtEnded = audio.networkState;
       const {currentTrack: activeTrack, repeat: rep} = stateRef.current;
+      if (activeTrack && isLiveRadio(activeTrack)) {
+        // A station never finishes: the connection dropped, so open it again
+        if (prematureEndRetriesRef.current >= 4) {
+          stopLiveStation();
+          return;
+        }
+        prematureEndRetriesRef.current += 1;
+        lifecycleRef.current.beginTrackTransition();
+        setIsBuffering(true);
+        audio.src = getTrackStreamUrl(activeTrack);
+        audio.play().catch((err: unknown) => {
+          if (err instanceof DOMException && err.name === 'AbortError') return;
+          if (!audio.error) stopLiveStation();
+        });
+        return;
+      }
       const knownDuration =
         Number.isFinite(audio.duration) && audio.duration > 0
           ? audio.duration
@@ -3611,8 +3691,9 @@ export const PlayerProvider: React.FC<{children: React.ReactNode}> = ({children}
       }
 
       const activeTrack = stateRef.current.currentTrack;
+      const isLive = isLiveRadio(activeTrack);
       const savedPos =
-        Number.isFinite(audio.currentTime) && audio.currentTime > 0
+        !isLive && Number.isFinite(audio.currentTime) && audio.currentTime > 0
           ? Math.round(audio.currentTime)
           : 0;
       const readyState = audio.readyState;
@@ -3638,7 +3719,7 @@ export const PlayerProvider: React.FC<{children: React.ReactNode}> = ({children}
           hardRecoveryTrackIdRef.current = activeTrack.id;
         }
 
-        if (hardRecoveryAttemptsRef.current < 2) {
+        if (hardRecoveryAttemptsRef.current < (isLive ? 1 : 2)) {
           const attempt = hardRecoveryAttemptsRef.current + 1;
           hardRecoveryAttemptsRef.current = attempt;
 
@@ -3716,6 +3797,10 @@ export const PlayerProvider: React.FC<{children: React.ReactNode}> = ({children}
         });
         hardRecoveryAttemptsRef.current = 0;
         pendingMediaRecoveryRef.current = null;
+        if (isLive) {
+          stopLiveStation();
+          return;
+        }
         if (typeof window !== 'undefined') {
           window.dispatchEvent(
             new CustomEvent('xlab:toast', {detail: "Couldn't play this track, skipped"})
@@ -4009,7 +4094,7 @@ export const PlayerProvider: React.FC<{children: React.ReactNode}> = ({children}
     if (!intent) return;
     if (!isBrowserOnline) return;
     if (repeat !== 'off' || shuffle) return;
-    if (!currentTrack || currentIndex < 0) return;
+    if (!currentTrack || currentIndex < 0 || isLiveRadio(currentTrack)) return;
     if (isPodcastTrack(currentTrack) || !hasAutoplayIdentity(currentTrack)) return;
 
     const currentTrackKey = String(currentTrack.id);
